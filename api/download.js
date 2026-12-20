@@ -1,28 +1,52 @@
+// api/download.js (Vercel Serverless Function)
 export default async function handler(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  // 1. Header CORS agar bisa diakses dari WebView APK / domain mana saja
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  const { url, filename } = req.query;
+
+  if (!url) {
+    return res.status(400).json({ error: 'Parameter url wajib diisi.' });
+  }
+
   try {
-    const { url, videoQuality = '720', downloadMode = 'auto' } = req.body || {};
-    const endpoints = [
-      'https://api.cobalt.tools/',
-      'https://cobalt-api.kwiatekmiki.com/',
-      'https://cobalt.canine.tools/'
-    ];
-    for (const ep of endpoints) {
-      try {
-        const r = await fetch(ep, {
-          method: 'POST',
-          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url, videoQuality, downloadMode })
-        });
-        if (!r.ok) continue;
-        const data = await r.json();
-        if (data.url || (data.status === 'picker' && data.picker?.length)) {
-          return res.status(200).json(data);
-        }
-      } catch {}
+    // 2. Fetch video langsung dari server (tidak kena blokir CORS browser/APK)
+    const upstream = await fetch(url, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Linux; Android 13; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+        'Referer': 'https://www.tiktok.com/'
+      }
+    });
+
+    if (!upstream.ok) {
+      return res.status(upstream.status).json({
+        error: `Gagal mengambil file dari server sumber (HTTP ${upstream.status})`
+      });
     }
-    return res.status(502).json({ error: 'Semua server publik sedang sibuk' });
-  } catch (e) {
-    return res.status(500).json({ error: e.message });
+
+    const contentType = upstream.headers.get('content-type') || 'video/mp4';
+    const safeName = (filename || 'ragaacitter-video.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+
+    // 3. Paksa download sebagai attachment (mencegah navigasi keluar APK)
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+
+    const arrayBuffer = await upstream.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    res.setHeader('Content-Length', buffer.length);
+    return res.status(200).send(buffer);
+  } catch (err) {
+    return res.status(500).json({
+      error: 'Terjadi kesalahan pada proxy download.',
+      detail: err.message
+    });
   }
 }
