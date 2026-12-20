@@ -104,6 +104,59 @@ function extract(data: unknown) {
   return { title, thumb, items };
 }
 
+
+// ---------- Mode COBALT (server cobalt milik sendiri) ----------
+function cobaltError(code: string) {
+  const c = String(code || '');
+  if (/auth/i.test(c)) return 'Kunci API server downloader salah atau belum diisi (cek COBALT_API_KEY).';
+  if (/rate/i.test(c)) return 'Server downloader sedang kewalahan. Coba lagi sebentar lagi.';
+  if (/youtube/i.test(c)) return 'YouTube sedang memblokir server downloader. Coba lagi nanti atau pakai video lain.';
+  if (/private/i.test(c)) return 'Video atau postingan ini privat, tidak bisa diunduh.';
+  if (/age/i.test(c)) return 'Konten dibatasi usia, tidak bisa diunduh.';
+  if (/unavailable|not_found|empty|fetch\.empty/i.test(c)) return 'Konten tidak tersedia (dihapus, privat, atau dibatasi wilayah).';
+  if (/link\.(invalid|unsupported)|service\.unsupported/i.test(c)) return 'Link tidak valid atau tidak didukung.';
+  return 'Server downloader menolak permintaan (' + (c || 'tanpa kode') + ').';
+}
+
+async function viaCobalt(link: string, q: string) {
+  const base = env('COBALT_URL').trim();
+  if (!/^https:\/\//i.test(base)) return json({ ok: false, error: 'COBALT_URL harus diawali https://' }, 500);
+  const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': 'application/json' };
+  const key = env('COBALT_API_KEY').trim();
+  if (key) headers.Authorization = `Api-Key ${key}`;
+  const quality = ['144', '240', '360', '480', '720', '1080', '1440', '2160', 'max'].includes(q) ? q : '1080';
+  const payload = { url: link, videoQuality: quality, downloadMode: q === 'mp3' ? 'audio' : 'auto', filenameStyle: 'basic' };
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 30000);
+  let d: any;
+  try {
+    const r = await fetch(base.replace(/\/?$/, '/'), { method: 'POST', headers, body: JSON.stringify(payload), signal: ctrl.signal });
+    d = await r.json().catch(() => null);
+    if (!d) return json({ ok: false, error: `Server cobalt menjawab ${r.status} tanpa JSON.` }, 502);
+  } catch { return json({ ok: false, error: 'Server cobalt tidak menjawab. Pastikan servernya hidup.' }, 504); }
+  finally { clearTimeout(t); }
+
+  if (d.status === 'error') return json({ ok: false, error: cobaltError(d.error && d.error.code) }, 422);
+  const items: { label: string; type: string; download: string; watch: string }[] = [];
+  const add = (label: string, type: string, url: unknown) => {
+    if (typeof url === 'string' && safeMediaUrl(url) && !items.some((i) => i.download === url)) items.push({ label, type, download: url, watch: type === 'video' ? url : '' });
+  };
+  if (d.status === 'tunnel' || d.status === 'redirect') {
+    const mp3 = q === 'mp3' || /\.(mp3|m4a|opus|ogg)$/i.test(String(d.filename || ''));
+    add(mp3 ? 'Audio (MP3)' : 'Video', mp3 ? 'audio' : 'video', d.url);
+  } else if (d.status === 'picker' && Array.isArray(d.picker)) {
+    d.picker.slice(0, 12).forEach((p: any, i: number) => {
+      const kind = p.type === 'photo' ? 'image' : 'video';
+      add(`${kind === 'image' ? 'Foto' : 'Video'} ${i + 1}`, kind, p.url);
+    });
+    add('Audio', 'audio', d.audio);
+  } else if (d.status === 'local-processing') {
+    return json({ ok: false, error: 'Konten ini butuh pemrosesan khusus yang belum didukung. Coba kualitas lain.' }, 422);
+  }
+  if (!items.length) return json({ ok: false, error: 'Tidak ada file yang bisa diunduh dari link ini.' }, 404);
+  const title = String(d.filename || '').replace(/\.[a-z0-9]{2,4}$/i, '').slice(0, 150);
+  return json({ ok: true, title, thumb: '', items });
+}
+
 async function proxy(req: Request, u: URL) {
   const f = u.searchParams.get('f') || '', e = Number(u.searchParams.get('e') || 0), s = u.searchParams.get('s') || '';
   const n = (u.searchParams.get('n') || 'file').replace(/[^\w.\-]/g, '_').slice(0, 60);
@@ -137,17 +190,19 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && u.searchParams.has('f')) return await proxy(req, u);
     if (req.method !== 'POST') return json({ ok: false, error: 'Metode tidak didukung' }, 405);
 
-    let body: { url?: string; platform?: string } = {};
+    let body: { url?: string; platform?: string; quality?: string } = {};
     try { body = await req.json(); } catch { return json({ ok: false, error: 'Permintaan tidak valid' }, 400); }
-    const link = String(body.url || '').trim(), platform = String(body.platform || '').toLowerCase();
+    const link = String(body.url || '').trim(), platform = String(body.platform || '').toLowerCase(), quality = String(body.quality || '1080').toLowerCase();
     if (!link || link.length > 500 || !hostOk(link, platform)) {
       return json({ ok: false, error: 'Link tidak dikenali. Pakai link TikTok, Instagram, YouTube, atau Pinterest yang sesuai.' }, 400);
     }
     const ip = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || req.headers.get('cf-connecting-ip') || 'x';
     if (!(await allowed(ip))) return json({ ok: false, error: 'Terlalu banyak permintaan. Coba lagi sebentar lagi.' }, 429);
 
+    if (env('COBALT_URL')) return await viaCobalt(link, quality);
+
     const tpl = env('PROVIDER_URL');
-    if (!tpl) return json({ ok: false, error: 'Backend belum dikonfigurasi (PROVIDER_URL kosong).' }, 503);
+    if (!tpl) return json({ ok: false, error: 'Backend belum dikonfigurasi (isi COBALT_URL atau PROVIDER_URL).' }, 503);
     let headers: Record<string, string> = {};
     try { headers = JSON.parse(env('PROVIDER_HEADERS', '{}')); } catch { return json({ ok: false, error: 'PROVIDER_HEADERS bukan JSON yang benar.' }, 500); }
     const method = env('PROVIDER_METHOD', 'GET').toUpperCase();
