@@ -190,8 +190,28 @@ Deno.serve(async (req: Request) => {
     if (req.method === 'GET' && u.searchParams.has('f')) return await proxy(req, u);
     if (req.method !== 'POST') return json({ ok: false, error: 'Metode tidak didukung' }, 405);
 
-    let body: { url?: string; platform?: string; quality?: string } = {};
+    let body: { url?: string; platform?: string; quality?: string; action?: string } = {};
     try { body = await req.json(); } catch { return json({ ok: false, error: 'Permintaan tidak valid' }, 400); }
+
+    // ---- tes koneksi untuk admin (tanpa mengunduh apa pun) ----
+    if (body.action === 'ping') {
+      const ip0 = (req.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'x';
+      if (!(await allowed(ip0))) return json({ ok: false, mode: 'limit', error: 'Terlalu banyak permintaan.' }, 429);
+      const cb = env('COBALT_URL').trim();
+      if (cb) {
+        if (!/^https:\/\//i.test(cb)) return json({ ok: false, mode: 'cobalt', error: 'COBALT_URL harus diawali https://' });
+        try {
+          const ctrl = new AbortController(); const tm = setTimeout(() => ctrl.abort(), 12000);
+          const r = await fetch(cb.replace(/\/?$/, '/'), { headers: { Accept: 'application/json' }, signal: ctrl.signal });
+          clearTimeout(tm);
+          const info: any = await r.json().catch(() => null);
+          if (!info || !info.cobalt) return json({ ok: false, mode: 'cobalt', error: `Alamat menjawab ${r.status} tetapi bukan server cobalt.` });
+          return json({ ok: true, mode: 'cobalt', keySet: !!env('COBALT_API_KEY'), version: String(info.cobalt.version || ''), services: Array.isArray(info.cobalt.services) ? info.cobalt.services.slice(0, 60).map(String) : [] });
+        } catch { return json({ ok: false, mode: 'cobalt', error: 'Fungsi terpasang, tetapi server cobalt tidak bisa dihubungi. Pastikan servernya hidup.' }); }
+      }
+      if (env('PROVIDER_URL')) return json({ ok: true, mode: 'provider' });
+      return json({ ok: false, mode: 'none', error: 'Fungsi terpasang, tetapi COBALT_URL belum diisi di Secrets.' });
+    }
     const link = String(body.url || '').trim(), platform = String(body.platform || '').toLowerCase(), quality = String(body.quality || '1080').toLowerCase();
     if (!link || link.length > 500 || !hostOk(link, platform)) {
       return json({ ok: false, error: 'Link tidak dikenali. Pakai link TikTok, Instagram, YouTube, atau Pinterest yang sesuai.' }, 400);
