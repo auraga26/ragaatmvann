@@ -1,957 +1,719 @@
-// api/download.js (Vercel Serverless Function - CommonJS)
-// Adaptasi alur scraper FURINA V17 tanpa hardcoded API key & tanpa vm/eval.
-// Jika package.json memakai "type": "module", ubah baris terakhir menjadi: export default handler;
+// api/download.js — Raga Tools Multi-Platform Downloader (v25)
+// Mendukung: YouTube (Video, Shorts, MP3), TikTok (No-WM + Slide), Instagram (Reels/Post), Pinterest
+// Fitur: Auto-CORS, Multi-Fallback YouTube (InnerTube + Cobalt + Web Extractor), & Stream Proxy untuk APK Blob
 
-const crypto = require('crypto');
+const { Readable } = require('stream');
 
-const UA_MOBILE =
-  'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/139.0.0.0 Mobile Safari/537.36';
-const UA_DESKTOP =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36';
+const USER_AGENT_DESKTOP =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const USER_AGENT_MOBILE =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
 
-const SUPPORTED_SERVICES = ['youtube', 'tiktok', 'instagram', 'pinterest'];
-const MAX_PROXY_BYTES = 4500000; // ~4.5 MB aman untuk limit response Vercel Serverless
+// Opsional: isi di Vercel Environment Variables jika punya server Cobalt pribadi (Railway/Render/VPS)
+const CUSTOM_COBALT_URL = (process.env.COBALT_INSTANCE_URL || '').replace(/\/+$/, '');
+const CUSTOM_COBALT_KEY = process.env.COBALT_API_KEY || '';
 
-function setCors(res) {
+// Daftar instance komunitas Cobalt sebagai cadangan
+const PUBLIC_COBALT_INSTANCES = [
+  'https://cobalt-api.kwiatekmiki.com',
+  'https://api.cobalt.best',
+  'https://co.wuk.sh'
+];
+
+function setCorsHeaders(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, Content-Length, Content-Type');
 }
 
-function isSafeRemoteUrl(raw) {
-  try {
-    const u = new URL(String(raw || '').trim());
-    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
-    const h = u.hostname.toLowerCase();
-    if (
-      h === 'localhost' ||
-      h === '::1' ||
-      h.endsWith('.local') ||
-      /^127\./.test(h) ||
-      /^10\./.test(h) ||
-      /^192\.168\./.test(h) ||
-      /^169\.254\./.test(h) ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) ||
-      /^0\./.test(h)
-    ) {
-      return false;
-    }
-    return true;
-  } catch {
-    return false;
+function sanitizeFilename(name, ext = 'mp4') {
+  const clean = String(name || 'raga-tools-media')
+    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
+    .replace(/\s+/g, '_')
+    .slice(0, 80)
+    .replace(/^_+|_+$/g, '');
+  return `${clean || 'raga-tools-media'}.${ext}`;
+}
+
+function detectPlatform(url) {
+  const u = url.toLowerCase();
+  if (u.includes('youtube.com') || u.includes('youtu.be')) return 'youtube';
+  if (u.includes('tiktok.com') || u.includes('vt.tiktok.com') || u.includes('vm.tiktok.com')) return 'tiktok';
+  if (u.includes('instagram.com') || u.includes('instagr.am')) return 'instagram';
+  if (u.includes('pinterest.') || u.includes('pin.it')) return 'pinterest';
+  return 'unknown';
+}
+
+function extractYouTubeId(url) {
+  const patterns = [
+    /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+    /(?:youtube\.com\/watch\?v=|youtube\.com\/watch\?.+&v=)([a-zA-Z0-9_-]{11})/,
+    /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
+    /(?:youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/
+  ];
+  for (const regex of patterns) {
+    const match = url.match(regex);
+    if (match && match[1]) return match[1];
   }
+  return null;
 }
 
-function safeHttps(u) {
-  const s = String(u || '').trim();
-  if (/^https:\/\//i.test(s)) return s;
-  if (/^http:\/\//i.test(s)) return s.replace(/^http:\/\//i, 'https://');
-  return '';
-}
-
-function detectPlatform(rawUrl) {
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const h = new URL(rawUrl).hostname.toLowerCase();
-    if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return 'youtube';
-    if (/(^|\.)tiktok\.com$/.test(h)) return 'tiktok';
-    if (/(^|\.)instagram\.com$/.test(h)) return 'instagram';
-    if (/(^|\.)(pinterest\.[a-z.]+|pin\.it)$/.test(h)) return 'pinterest';
-    return '';
-  } catch {
-    return '';
-  }
-}
-
-async function fetchWithTimeout(url, options = {}, timeoutMs = 10000) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: ctrl.signal });
+    return await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
   } finally {
     clearTimeout(timer);
   }
 }
 
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
-}
-
-function getSetCookies(res) {
-  if (typeof res.headers.getSetCookie === 'function') {
-    return res.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ');
-  }
-  const raw = res.headers.get('set-cookie') || '';
-  return raw
-    .split(/,(?=\s*[^;,\s]+=)/)
-    .map((c) => c.split(';')[0].trim())
-    .filter(Boolean)
-    .join('; ');
-}
-
-function decodeHtmlEntities(str) {
-  return String(str || '')
-    .replace(/&amp;/g, '&')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>');
-}
-
-function stripTags(str) {
-  return decodeHtmlEntities(String(str || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim());
-}
-
-async function expandShortUrl(url) {
-  try {
-    const res = await fetchWithTimeout(
-      url,
-      { method: 'GET', redirect: 'follow', headers: { 'User-Agent': UA_DESKTOP } },
-      7000
-    );
-    return res.url || url;
-  } catch {
-    return url;
-  }
-}
-
-function dedupeItems(items) {
-  const seen = new Set();
-  return items.filter((it) => {
-    const u = String(it.download || it.url || '').trim();
-    if (!u || seen.has(u)) return false;
-    seen.add(u);
-    return true;
+function buildProxyUrl(req, mediaUrl, filename) {
+  const proto = req.headers['x-forwarded-proto'] || 'https';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'ragaatmvann.vercel.app';
+  const params = new URLSearchParams({
+    proxy: mediaUrl,
+    filename: filename
   });
+  return `${proto}://${host}/api/download?${params.toString()}`;
 }
 
-// =========================================================================
-// 1. TIKTOK (tikwm -> lovetik -> savetik)
-// =========================================================================
-async function resolveTikTok(rawUrl, quality) {
-  const url = /https?:\/\/(vt|vm)\.tiktok\.com\//i.test(rawUrl)
-    ? await expandShortUrl(rawUrl)
-    : rawUrl;
-
-  // Jalur 1: TikWM POST (hd=1)
+// ============================================================================
+// 1. STREAM PROXY (Untuk Blob Download di dalam APK tanpa buka Chrome)
+// ============================================================================
+async function handleProxyStream(req, res, targetUrl, filename) {
   try {
-    const body = new URLSearchParams({ url, count: '12', cursor: '0', web: '1', hd: '1' });
-    const r = await fetchWithTimeout(
-      'https://www.tikwm.com/api/',
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json, text/javascript, */*; q=0.01',
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          Origin: 'https://www.tikwm.com',
-          Referer: 'https://www.tikwm.com/',
-          'User-Agent': UA_DESKTOP,
-          'X-Requested-With': 'XMLHttpRequest',
-        },
-        body: body.toString(),
-      },
-      10000
-    );
-    const j = await r.json().catch(() => null);
-    const d = j && j.data;
-    if (d) {
-      const fixUrl = (v) => (!v ? '' : /^https?:\/\//i.test(v) ? v : 'https://www.tikwm.com' + v);
-      const items = [];
-      const hd = fixUrl(d.hdplay);
-      const play = fixUrl(d.play);
-      const wm = fixUrl(d.wmplay);
-      const music = fixUrl(d.music || (d.music_info && d.music_info.play));
-      const cover = fixUrl(d.cover);
-
-      if (d.duration === 0 && Array.isArray(d.images) && d.images.length) {
-        if (quality === 'mp3' && music) {
-          items.push({ label: 'Audio MP3', type: 'audio', download: music });
-        } else {
-          d.images.slice(0, 20).forEach((img, idx) => {
-            items.push({ label: `Foto ${idx + 1}`, type: 'image', download: fixUrl(img) });
-          });
-          if (music) items.push({ label: 'Audio MP3', type: 'audio', download: music });
-        }
-      } else if (quality === 'mp3') {
-        if (music) items.push({ label: 'Audio MP3', type: 'audio', download: music });
-      } else {
-        if (hd) items.push({ label: 'Video HD No-WM', type: 'video', download: hd });
-        if (play && play !== hd) items.push({ label: 'Video No-WM', type: 'video', download: play });
-        if (wm) items.push({ label: 'Video Watermark', type: 'video', download: wm });
-        if (music) items.push({ label: 'Audio MP3', type: 'audio', download: music });
-      }
-
-      const finalItems = dedupeItems(items);
-      if (finalItems.length) {
-        return {
-          ok: true,
-          platform: 'tiktok',
-          source: 'tikwm',
-          title: d.title || 'TikTok Video',
-          thumb: cover,
-          items: finalItems,
-        };
-      }
+    if (!/^https?:\/\//i.test(targetUrl)) {
+      return res.status(400).json({ success: false, error: 'URL proxy tidak valid.' });
     }
-  } catch {}
 
-  // Jalur 2: LoveTik (lib/tiktok.js)
-  try {
-    const r = await fetchWithTimeout(
-      'https://lovetik.com/api/ajax/search',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'User-Agent': UA_DESKTOP,
-        },
-        body: new URLSearchParams({ query: url }).toString(),
-      },
-      9000
-    );
-    const j = await r.json().catch(() => null);
-    if (j && Array.isArray(j.links) && j.links.length) {
-      const items = [];
-      const linkAt = (i) => safeHttps(j.links[i] && j.links[i].a);
-      if (quality === 'mp3') {
-        if (linkAt(2)) items.push({ label: 'Audio MP3', type: 'audio', download: linkAt(2) });
-      } else {
-        if (linkAt(0)) items.push({ label: 'Video No-WM', type: 'video', download: linkAt(0) });
-        if (linkAt(1)) items.push({ label: 'Video Watermark', type: 'video', download: linkAt(1) });
-        if (linkAt(2)) items.push({ label: 'Audio MP3', type: 'audio', download: linkAt(2) });
-      }
-      const finalItems = dedupeItems(items);
-      if (finalItems.length) {
-        return {
-          ok: true,
-          platform: 'tiktok',
-          source: 'lovetik',
-          title: stripTags(j.desc) || 'TikTok Video',
-          thumb: safeHttps(j.cover),
-          items: finalItems,
-        };
-      }
+    const parsed = new URL(targetUrl);
+    const headers = {
+      'User-Agent': USER_AGENT_DESKTOP,
+      Accept: '*/*'
+    };
+
+    if (parsed.hostname.includes('tiktok') || parsed.hostname.includes('tikwm')) {
+      headers.Referer = 'https://www.tiktok.com/';
+    } else if (parsed.hostname.includes('instagram') || parsed.hostname.includes('cdninstagram') || parsed.hostname.includes('fbcdn')) {
+      headers.Referer = 'https://www.instagram.com/';
+    } else if (parsed.hostname.includes('pinimg')) {
+      headers.Referer = 'https://www.pinterest.com/';
+    } else if (parsed.hostname.includes('googlevideo')) {
+      headers.Referer = 'https://www.youtube.com/';
     }
-  } catch {}
 
-  // Jalur 3: SaveTik (scrape/tiktokdl.js)
-  try {
-    const r = await fetchWithTimeout(
-      'https://savetik.io/api/ajaxSearch',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'X-Requested-With': 'XMLHttpRequest',
-          Origin: 'https://savetik.io',
-          Referer: 'https://savetik.io/id/download-tiktok-photos',
-          'User-Agent': UA_DESKTOP,
-        },
-        body: new URLSearchParams({ q: url, cursor: '0', page: '0', lang: 'id' }).toString(),
-      },
-      10000
-    );
-    const json = await r.json().catch(() => null);
-    const html = typeof json?.data === 'string' ? json.data : '';
-    if (html) {
-      const items = [];
-      const hrefs = [...html.matchAll(/<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi)];
-      for (const m of hrefs) {
-        const href = decodeHtmlEntities(m[1]);
-        const label = stripTags(m[2]);
-        if (!/^https?:\/\//i.test(href)) continue;
-        if (/Unduh MP3/i.test(label)) items.push({ label: 'Audio MP3', type: 'audio', download: href });
-        else if (/Unduh MP4 HD/i.test(label)) items.push({ label: 'Video HD No-WM', type: 'video', download: href });
-        else if (/Unduh MP4/i.test(label)) items.push({ label: 'Video No-WM', type: 'video', download: href });
-        else if (/Unduh Gambar/i.test(label)) items.push({ label: 'Foto Slide', type: 'image', download: href });
-      }
-      const filtered = quality === 'mp3' ? items.filter((i) => i.type === 'audio') : items;
-      const finalItems = dedupeItems(filtered.length ? filtered : items);
-      if (finalItems.length) {
-        const titleM = html.match(/<h3[^>]*>([\s\S]*?)<\/h3>/i);
-        return {
-          ok: true,
-          platform: 'tiktok',
-          source: 'savetik',
-          title: titleM ? stripTags(titleM[1]) : 'TikTok Media',
-          thumb: '',
-          items: finalItems,
-        };
-      }
+    if (req.headers.range) {
+      headers.Range = req.headers.range;
     }
-  } catch {}
 
-  return null;
-}
-
-// =========================================================================
-// 2. YOUTUBE (hub.ytconvert.org -> p.lbserver.xyz -> SaveNow env -> ssyoutube MP3)
-// =========================================================================
-function extractYtId(url) {
-  try {
-    const u = new URL(url);
-    if (u.searchParams.get('v')) return u.searchParams.get('v');
-    if (u.hostname.includes('youtu.be')) return u.pathname.split('/')[1]?.split(/[?&#]/)[0] || null;
-    if (u.pathname.includes('/shorts/')) return u.pathname.split('/shorts/')[1]?.split(/[?&#/]/)[0] || null;
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function getYtMeta(url) {
-  const id = extractYtId(url);
-  const thumb = id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
-  try {
-    const r = await fetchWithTimeout(
-      `https://www.youtube.com/oembed?url=${encodeURIComponent(url)}&format=json`,
-      { headers: { 'User-Agent': UA_DESKTOP } },
-      5000
-    );
-    const j = await r.json().catch(() => null);
-    return { title: (j && j.title) || 'YouTube Video', thumb: (j && j.thumbnail_url) || thumb };
-  } catch {
-    return { title: 'YouTube Video', thumb };
-  }
-}
-
-async function resolveYouTube(url, quality) {
-  const meta = await getYtMeta(url);
-  const isMp3 = quality === 'mp3';
-  const qNum = ['1080', '720', '360'].includes(String(quality)) ? String(quality) : '720';
-
-  // Jalur 1: hub.ytconvert.org (fitur/youtubedl.js primary)
-  try {
-    const r = await fetchWithTimeout(
-      'https://hub.ytconvert.org/api/download',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Origin: 'https://media.ytmp3.gg',
-          Referer: 'https://media.ytmp3.gg/',
-          'User-Agent': UA_DESKTOP,
-        },
-        body: JSON.stringify({
-          url,
-          os: 'windows',
-          output: isMp3
-            ? { type: 'audio', format: 'mp3' }
-            : { type: 'video', format: 'mp4', quality: qNum + 'p' },
-        }),
-      },
-      8000
-    );
-    const conv = await r.json().catch(() => null);
-    if (conv && conv.statusUrl && isSafeRemoteUrl(conv.statusUrl)) {
-      for (let i = 0; i < 6; i++) {
-        await sleep(1500);
-        const stRes = await fetchWithTimeout(
-          conv.statusUrl,
-          { headers: { 'User-Agent': UA_DESKTOP } },
-          6000
-        );
-        const st = await stRes.json().catch(() => null);
-        if (!st) continue;
-        if (st.status === 'error') break;
-        if (st.status === 'completed' || st.downloadUrl) {
-          const dl = st.downloadUrl;
-          if (dl && isSafeRemoteUrl(dl)) {
-            return {
-              ok: true,
-              platform: 'youtube',
-              source: 'ytconvert',
-              title: conv.title || meta.title,
-              thumb: meta.thumb,
-              items: [
-                {
-                  label: isMp3 ? 'Audio MP3' : `Video ${qNum}p`,
-                  type: isMp3 ? 'audio' : 'video',
-                  download: dl,
-                },
-              ],
-            };
-          }
-          break;
-        }
-      }
-    }
-  } catch {}
-
-  // Jalur 2: p.lbserver.xyz (fitur/youtubedl.js secondary)
-  try {
-    const params = isMp3
-      ? new URLSearchParams({ format: 'mp3', audio_quality: '128', url })
-      : new URLSearchParams({ format: qNum, url });
-    const r = await fetchWithTimeout(
-      `https://p.lbserver.xyz/ajax/download.php?${params.toString()}`,
-      { headers: { 'User-Agent': UA_DESKTOP } },
-      8000
-    );
-    const d = await r.json().catch(() => null);
-    if (d && d.progress_url && isSafeRemoteUrl(d.progress_url)) {
-      for (let i = 0; i < 8; i++) {
-        await sleep(1000);
-        const pr = await fetchWithTimeout(
-          d.progress_url,
-          { headers: { 'User-Agent': UA_DESKTOP } },
-          6000
-        );
-        const p = await pr.json().catch(() => null);
-        if (p && p.progress >= 1000 && p.download_url && isSafeRemoteUrl(p.download_url)) {
-          return {
-            ok: true,
-            platform: 'youtube',
-            source: 'lbserver',
-            title: d.title || d.info?.title || meta.title,
-            thumb: d.info?.image || meta.thumb,
-            items: [
-              {
-                label: isMp3 ? 'Audio MP3' : `Video ${qNum}p`,
-                type: isMp3 ? 'audio' : 'video',
-                download: p.download_url,
-              },
-            ],
-          };
-        }
-      }
-    }
-  } catch {}
-
-  // Jalur 3: SaveNow (hanya aktif jika SAVENOW_KEY diset di env Vercel)
-  if (process.env.SAVENOW_KEY) {
-    try {
-      const params = new URLSearchParams({
-        format: isMp3 ? 'mp3' : qNum,
-        url,
-        api: process.env.SAVENOW_KEY,
+    const upstream = await fetchWithTimeout(targetUrl, { headers, redirect: 'follow' }, 25000);
+    if (!upstream.ok && upstream.status !== 206) {
+      return res.status(upstream.status).json({
+        success: false,
+        error: `Upstream gagal merespons (${upstream.status})`
       });
-      const r = await fetchWithTimeout(
-        `https://p.savenow.to/ajax/download.php?${params.toString()}`,
-        { headers: { 'User-Agent': UA_DESKTOP } },
-        8000
-      );
-      const d = await r.json().catch(() => null);
-      if (d && d.progress_url && isSafeRemoteUrl(d.progress_url)) {
-        for (let i = 0; i < 8; i++) {
-          await sleep(1500);
-          const pr = await fetchWithTimeout(d.progress_url, {}, 6000);
-          const p = await pr.json().catch(() => null);
-          if (p && p.success && p.download_url && isSafeRemoteUrl(p.download_url)) {
-            return {
-              ok: true,
-              platform: 'youtube',
-              source: 'savenow',
-              title: d.info?.title || meta.title,
-              thumb: d.info?.image || meta.thumb,
-              items: [
-                {
-                  label: isMp3 ? 'Audio MP3' : `Video ${qNum}p`,
-                  type: isMp3 ? 'audio' : 'video',
-                  download: p.download_url,
-                },
-              ],
-            };
-          }
-        }
-      }
-    } catch {}
-  }
+    }
 
-  // Jalur 4: ssyoutube.online khusus MP3 (fitur/youtubedl.js quaternary)
-  if (isMp3) {
-    try {
-      const req = await fetchWithTimeout(
-        'https://ssyoutube.online/wp-admin/admin-ajax.php',
-        {
-          method: 'POST',
-          headers: {
-            'User-Agent': UA_DESKTOP,
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Origin: 'https://ssyoutube.online',
-            Referer: 'https://ssyoutube.online/en12/',
-          },
-          body: new URLSearchParams({ action: 'get_mp3_conversion_url', videoUrl: url }).toString(),
-        },
-        9000
-      );
-      const j = await req.json().catch(() => null);
-      if (j && j.data && j.data.url && isSafeRemoteUrl(j.data.url)) {
-        return {
-          ok: true,
-          platform: 'youtube',
-          source: 'ssyoutube',
-          title: meta.title,
-          thumb: meta.thumb,
-          items: [{ label: 'Audio MP3', type: 'audio', download: j.data.url }],
-        };
-      }
-    } catch {}
-  }
+    const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
+    const contentLength = upstream.headers.get('content-length');
+    const contentRange = upstream.headers.get('content-range');
+    const safeName = sanitizeFilename(
+      filename ? filename.replace(/\.[^.]+$/, '') : 'raga-tools-download',
+      filename && filename.includes('.') ? filename.split('.').pop() : 'mp4'
+    );
 
-  return null;
+    res.status(upstream.status);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    if (contentLength) res.setHeader('Content-Length', contentLength);
+    if (contentRange) res.setHeader('Content-Range', contentRange);
+
+    if (upstream.body && typeof Readable.fromWeb === 'function') {
+      Readable.fromWeb(upstream.body).pipe(res);
+    } else {
+      const arrayBuf = await upstream.arrayBuffer();
+      res.send(Buffer.from(arrayBuf));
+    }
+  } catch (err) {
+    res.status(502).json({
+      success: false,
+      error: `Proxy stream gagal: ${err.message}`
+    });
+  }
 }
 
-// =========================================================================
-// 3. INSTAGRAM (indown.io -> downloadgram.org)
-// =========================================================================
-async function resolveInstagram(url) {
-  // Jalur 1: indown.io (scrape/igdl.js)
-  try {
-    const page = await fetchWithTimeout(
-      'https://indown.io/en1',
-      { headers: { 'User-Agent': UA_DESKTOP } },
-      9000
-    );
-    const cookie = getSetCookies(page);
-    const html = await page.text();
-    const tokenM = html.match(/name="_token"[^>]*value="([^"]+)"/i);
-    if (tokenM) {
-      const post = await fetchWithTimeout(
-        'https://indown.io/download',
-        {
-          method: 'POST',
-          headers: {
-            'User-Agent': UA_DESKTOP,
-            'Content-Type': 'application/x-www-form-urlencoded',
-            Origin: 'https://indown.io',
-            Referer: 'https://indown.io/en1',
-            ...(cookie ? { Cookie: cookie } : {}),
-          },
-          body: new URLSearchParams({
-            referer: 'https://indown.io/en1',
-            locale: 'en',
-            _token: tokenM[1],
-            link: url,
-            p: 'i',
-          }).toString(),
-        },
-        10000
-      );
-      const outHtml = await post.text();
-      const rawMatches = [...outHtml.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/gi)].map((m) =>
-        decodeHtmlEntities(m[1])
-      );
+// ============================================================================
+// 2. COBALT RESOLVER (Mendukung Private Instance & Public Fallback)
+// ============================================================================
+async function resolveViaCobalt(instanceBase, url, quality, isAudioOnly) {
+  const endpoint = `${instanceBase}/`;
+  const headers = {
+    Accept: 'application/json',
+    'Content-Type': 'application/json',
+    'User-Agent': USER_AGENT_DESKTOP
+  };
+  if (CUSTOM_COBALT_KEY && instanceBase === CUSTOM_COBALT_URL) {
+    headers.Authorization = `Api-Key ${CUSTOM_COBALT_KEY}`;
+  }
 
-      const links = [];
-      for (let link of rawMatches) {
-        if (link.includes('/fetch?')) {
-          try {
-            const inner = new URL(link).searchParams.get('url');
-            if (inner) link = decodeURIComponent(inner);
-          } catch {}
-        }
-        if (/cdninstagram\.com|fbcdn\.net/i.test(link)) {
-          links.push(link.replace(/&dl=1$/, ''));
-        }
-      }
-      const unique = [...new Set(links)];
-      if (unique.length) {
-        return {
-          ok: true,
-          platform: 'instagram',
-          source: 'indown',
-          title: 'Instagram Media',
-          thumb: '',
-          items: unique.slice(0, 12).map((dl, idx) => {
-            const isVid = /\.mp4(\?|$)/i.test(dl);
-            return {
-              label: (isVid ? 'Video ' : 'Foto ') + (unique.length > 1 ? idx + 1 : ''),
-              type: isVid ? 'video' : 'image',
-              download: dl,
-            };
-          }),
-        };
-      }
+  const numericQuality = String(quality || '720p').replace(/[^0-9]/g, '') || '720';
+  const payload = {
+    url,
+    videoQuality: ['1080', '720', '480', '360'].includes(numericQuality) ? numericQuality : '720',
+    audioFormat: 'mp3',
+    downloadMode: isAudioOnly ? 'audio' : 'auto',
+    filenameStyle: 'basic'
+  };
+
+  const resp = await fetchWithTimeout(
+    endpoint,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload)
+    },
+    10000
+  );
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.status === 'error') {
+    const code = data?.error?.code || `HTTP_${resp.status}`;
+    throw new Error(`Cobalt (${instanceBase}) -> ${code}`);
+  }
+
+  if (data.status === 'picker' && Array.isArray(data.picker) && data.picker.length > 0) {
+    const first = data.picker[0];
+    return {
+      downloadUrl: first.url,
+      title: 'Media Carousel',
+      thumbnail: first.thumb || '',
+      ext: first.type === 'photo' ? 'jpg' : 'mp4',
+      slides: data.picker.map((item, idx) => ({
+        index: idx + 1,
+        url: item.url,
+        thumbnail: item.thumb || item.url,
+        type: item.type || 'video'
+      }))
+    };
+  }
+
+  if (data.url) {
+    return {
+      downloadUrl: data.url,
+      title: data.filename ? data.filename.replace(/\.[^.]+$/, '') : 'Raga_Tools_Media',
+      thumbnail: '',
+      ext: isAudioOnly ? 'mp3' : 'mp4'
+    };
+  }
+
+  throw new Error(`Cobalt (${instanceBase}) -> URL kosong`);
+}
+
+// ============================================================================
+// 3. YOUTUBE SCRAPERS (InnerTube Multi-Client + Cobalt + Web Fallback)
+// ============================================================================
+async function scrapeYouTubeInnerTube(videoId, quality, isAudioOnly, clientType = 'IOS') {
+  const clients = {
+    IOS: {
+      clientName: 'IOS',
+      clientVersion: '19.45.4',
+      deviceMake: 'Apple',
+      deviceModel: 'iPhone16,2',
+      osName: 'iPhone',
+      osVersion: '18.1.0',
+      hl: 'id',
+      gl: 'ID',
+      userAgent: 'com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1_0 like Mac OS X)'
+    },
+    ANDROID: {
+      clientName: 'ANDROID',
+      clientVersion: '19.44.38',
+      androidSdkVersion: 34,
+      hl: 'id',
+      gl: 'ID',
+      userAgent: 'com.google.android.youtube/19.44.38 (Linux; U; Android 14) gzip'
+    },
+    TV_EMBED: {
+      clientName: 'TVHTML5_SIMPLY_EMBEDDED_PLAYER',
+      clientVersion: '2.0',
+      hl: 'id',
+      gl: 'ID',
+      userAgent: USER_AGENT_DESKTOP
     }
-  } catch {}
+  };
 
-  // Jalur 2: downloadgram.org (scrape/XeonIgImg.js)
-  try {
-    const r = await fetchWithTimeout(
-      'https://downloadgram.org/',
-      {
-        method: 'POST',
-        headers: {
-          'User-Agent': UA_DESKTOP,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({ url, submit: '' }).toString(),
+  const cfg = clients[clientType] || clients.IOS;
+  const body = {
+    context: {
+      client: {
+        clientName: cfg.clientName,
+        clientVersion: cfg.clientVersion,
+        hl: cfg.hl,
+        gl: cfg.gl,
+        ...(cfg.deviceMake ? { deviceMake: cfg.deviceMake } : {}),
+        ...(cfg.deviceModel ? { deviceModel: cfg.deviceModel } : {}),
+        ...(cfg.osName ? { osName: cfg.osName } : {}),
+        ...(cfg.osVersion ? { osVersion: cfg.osVersion } : {}),
+        ...(cfg.androidSdkVersion ? { androidSdkVersion: cfg.androidSdkVersion } : {})
       },
-      9000
-    );
-    const html = await r.text();
-    const boxM = html.match(/id="downloadhere"[^>]*>([\s\S]*?)<\/div>/i);
-    const scope = boxM ? boxM[1] : html;
-    const links = [...scope.matchAll(/href="(https?:\/\/[^"]+)"/gi)]
-      .map((m) => decodeHtmlEntities(m[1]))
-      .filter((l) => /cdninstagram|fbcdn|rapidcdn|downloadgram/i.test(l));
-    const unique = [...new Set(links)];
-    if (unique.length) {
-      return {
-        ok: true,
-        platform: 'instagram',
-        source: 'downloadgram',
-        title: 'Instagram Media',
-        thumb: '',
-        items: unique.slice(0, 12).map((dl, idx) => ({
-          label: /\.mp4/i.test(dl) ? `Video ${idx + 1}` : `Media ${idx + 1}`,
-          type: /\.mp4/i.test(dl) ? 'video' : 'image',
-          download: dl,
-        })),
-      };
-    }
-  } catch {}
-
-  return null;
-}
-
-// =========================================================================
-// 4. PINTEREST (steptodown -> GraphQL v3GetPinQueryv2)
-// =========================================================================
-async function resolvePinterest(rawUrl) {
-  const url = /pin\.it/i.test(rawUrl) ? await expandShortUrl(rawUrl) : rawUrl;
-
-  // Jalur 1: steptodown.com (lib/pindl.js)
-  try {
-    const page = await fetchWithTimeout(
-      'https://steptodown.com/pinterest-video-downloader/',
-      { headers: { 'User-Agent': UA_DESKTOP } },
-      9000
-    );
-    const html = await page.text();
-    const tokenM = html.match(/name="token"\s+value="([^"]+)"/i);
-    if (tokenM) {
-      const api = await fetchWithTimeout(
-        'https://steptodown.com/wp-json/aio-dl/video-data/',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'User-Agent': UA_DESKTOP,
-            Origin: 'https://steptodown.com',
-            Referer: 'https://steptodown.com/pinterest-video-downloader/',
-          },
-          body: new URLSearchParams({ url, token: tokenM[1] }).toString(),
-        },
-        10000
-      );
-      const data = await api.json().catch(() => null);
-      const medias = Array.isArray(data?.medias) ? data.medias : [];
-      if (medias.length) {
-        const items = medias
-          .filter((m) => m && m.url)
-          .slice(0, 12)
-          .map((m, idx) => {
-            const ext = String(m.extension || '').toLowerCase();
-            const isVid = ext === 'mp4' || m.videoAvailable;
-            return {
-              label: `${isVid ? 'Video' : 'Gambar'} ${m.quality || idx + 1}`,
-              type: isVid ? 'video' : 'image',
-              download: m.url,
-            };
-          });
-        const finalItems = dedupeItems(items);
-        if (finalItems.length) {
-          return {
-            ok: true,
-            platform: 'pinterest',
-            source: 'steptodown',
-            title: data.title || 'Pinterest Media',
-            thumb: safeHttps(data.thumbnail),
-            items: finalItems,
-          };
-        }
+      thirdParty: {
+        embedUrl: 'https://www.youtube.com/'
       }
-    }
-  } catch {}
+    },
+    videoId,
+    playbackContext: {
+      contentPlaybackContext: {
+        html5Preference: 'HTML5_PREF_WANTS'
+      }
+    },
+    contentCheckOk: true,
+    racyCheckOk: true
+  };
 
-  // Jalur 2: Pinterest GraphQL (scrape/pinterestdl.js)
-  try {
-    const pinM = url.match(/\/pin\/(\d+)/);
-    if (pinM) {
-      const pinId = pinM[1];
-      const hdr = {
-        'User-Agent': UA_MOBILE,
-        'Accept-Language': 'id-ID,id;q=0.9,en-US;q=0.8',
+  const resp = await fetchWithTimeout(
+    'https://www.youtube.com/youtubei/v1/player?prettyPrint=false',
+    {
+      method: 'POST',
+      headers: {
         'Content-Type': 'application/json',
-        'x-csrftoken': 'daaaed19c58a2787b0d6a23620be18e1',
-        Cookie: 'csrftoken=daaaed19c58a2787b0d6a23620be18e1; _auth=1',
+        'User-Agent': cfg.userAgent,
+        'X-YouTube-Client-Name': clientType === 'IOS' ? '5' : clientType === 'ANDROID' ? '3' : '85',
+        'X-YouTube-Client-Version': cfg.clientVersion,
+        Origin: 'https://www.youtube.com',
+        Referer: `https://www.youtube.com/watch?v=${videoId}`
+      },
+      body: JSON.stringify(body)
+    },
+    10000
+  );
+
+  if (!resp.ok) {
+    throw new Error(`InnerTube ${clientType} HTTP ${resp.status}`);
+  }
+
+  const data = await resp.json();
+  const playability = data?.playabilityStatus?.status;
+  if (playability !== 'OK') {
+    const reason = data?.playabilityStatus?.reason || playability || 'Blocked';
+    throw new Error(`InnerTube ${clientType}: ${reason}`);
+  }
+
+  const streamingData = data?.streamingData || {};
+  const progressiveFormats = (streamingData.formats || []).filter((f) => f.url);
+  const adaptiveFormats = (streamingData.adaptiveFormats || []).filter((f) => f.url);
+  const details = data?.videoDetails || {};
+  const thumbs = details?.thumbnail?.thumbnails || [];
+  const thumbnail = thumbs.length ? thumbs[thumbs.length - 1].url : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  const title = details.title || `YouTube_${videoId}`;
+
+  if (isAudioOnly) {
+    const audios = adaptiveFormats
+      .filter((f) => (f.mimeType || '').includes('audio/'))
+      .sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+
+    if (audios.length > 0) {
+      return {
+        downloadUrl: audios[0].url,
+        title,
+        thumbnail,
+        ext: 'm4a',
+        note: 'Audio stream langsung (M4A/AAC)'
       };
-      const [r1, r2] = await Promise.all([
-        fetchWithTimeout(
-          'https://id.pinterest.com/_/graphql/',
-          {
-            method: 'POST',
-            headers: hdr,
-            body: JSON.stringify({
-              queryHash: '5444a9d6e1f023c6785830bbadc6f60fe2bb7a8775b86f77905d400cfb06991b',
-              variables: {
-                pinId,
-                isAuth: true,
-                isDesktop: false,
-                isUnauth: false,
-                shouldPrefetchStoryPinFragment: false,
-                shouldSkipImageViewerOnPageQuery: true,
-              },
-            }),
-          },
-          9000
-        ).then((x) => x.json()),
-        fetchWithTimeout(
-          'https://id.pinterest.com/_/graphql/',
-          {
-            method: 'POST',
-            headers: hdr,
-            body: JSON.stringify({
-              queryHash: 'a03317b3c9329575ec06fe3aeff2a3f194dae93a4eaaf4d16eab671fd2efd198',
-              variables: {
-                pinId,
-                isAuth: true,
-                isDesktop: false,
-                isUnauth: false,
-                shouldDefer: false,
-                shouldFetchAIInsight: false,
-                shouldShowSeoDrawerOption: false,
-              },
-            }),
-          },
-          9000
-        ).then((x) => x.json()),
-      ]);
-      const a = r1?.data?.v3GetPinQueryv2?.data || {};
-      const b = r2?.data?.v3GetPinQueryv2?.data || {};
-      const vidObj =
-        b?.storyPinData?.pages?.[0]?.blocks?.[0]?.videoDataV2?.videoList720P?.v720P ||
-        b?.videos?.videoList?.v720P;
-      const items = [];
-      if (vidObj?.url) items.push({ label: 'Video 720p', type: 'video', download: vidObj.url });
-      Object.keys(a)
-        .filter((k) => k.startsWith('images_') && a[k]?.url)
-        .forEach((k) => items.push({ label: `Gambar (${k.replace('images_', '')})`, type: 'image', download: a[k].url }));
-      const finalItems = dedupeItems(items);
-      if (finalItems.length) {
-        return {
-          ok: true,
-          platform: 'pinterest',
-          source: 'pinterest-graphql',
-          title: b?.title || b?.description || 'Pinterest Pin',
-          thumb: a?.images_orig?.url || '',
-          items: finalItems,
-        };
-      }
     }
-  } catch {}
-
-  return null;
-}
-
-// =========================================================================
-// 5. FALLBACK ALL-IN-ONE: SnapAny (scrape/SnapAny.js) + RapidAPI env (lib/aio.js)
-// =========================================================================
-async function resolveSnapAny(url, quality) {
-  try {
-    const locale = 'en';
-    const ts = String(Date.now());
-    const footer = crypto
-      .createHmac('sha256', 'snapany')
-      .update(url + locale + ts)
-      .digest('hex');
-
-    const r = await fetchWithTimeout(
-      'https://api.snapany.com/v1/extract/post',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept-Language': locale,
-          'G-Timestamp': ts,
-          'G-Footer': footer,
-          Referer: 'https://snapany.com/',
-          'User-Agent': UA_DESKTOP,
-        },
-        body: JSON.stringify({ link: url }),
-      },
-      10000
-    );
-    if (!r.ok) return null;
-    const j = await r.json().catch(() => null);
-    const medias = Array.isArray(j?.medias) ? j.medias : [];
-    if (!medias.length) return null;
-    const items = [];
-    medias.forEach((m, idx) => {
-      const resource = m.resource_url || m.url || m.download_url;
-      if (!resource) return;
-      const mt = String(m.media_type || m.type || '').toLowerCase();
-      const type = mt.includes('audio') ? 'audio' : mt.includes('image') || mt.includes('photo') ? 'image' : 'video';
-      if (quality === 'mp3' && type !== 'audio') return;
-      items.push({ label: m.quality || `${type.toUpperCase()} ${idx + 1}`, type, download: resource });
-    });
-    const finalItems = dedupeItems(items);
-    if (!finalItems.length) return null;
-    return {
-      ok: true,
-      platform: detectPlatform(url),
-      source: 'snapany',
-      title: j.text || j.title || 'Media Download',
-      thumb: safeHttps(j.preview_url || j.cover),
-      items: finalItems,
-    };
-  } catch {
-    return null;
   }
-}
 
-async function resolveRapidAio(url, quality) {
-  const key = process.env.RAPIDAPI_KEY;
-  if (!key) return null;
-  try {
-    const r = await fetchWithTimeout(
-      'https://auto-download-all-in-one.p.rapidapi.com/v1/social/autolink',
-      {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'x-rapidapi-host': 'auto-download-all-in-one.p.rapidapi.com',
-          'x-rapidapi-key': key,
-        },
-        body: JSON.stringify({ url }),
-      },
-      10000
-    );
-    const json = await r.json().catch(() => null);
-    const medias = json?.medias || json?.data?.medias || json?.result?.links || [];
-    if (!Array.isArray(medias) || !medias.length) return null;
-    const items = [];
-    medias.forEach((m, idx) => {
-      const dl = m.url || m.link;
-      if (!dl) return;
-      const t = String(m.type || m.mime || '').toLowerCase();
-      const type = t.includes('audio') ? 'audio' : t.includes('image') ? 'image' : 'video';
-      if (quality === 'mp3' && type !== 'audio') return;
-      items.push({ label: m.quality || m.resolution || `${type.toUpperCase()} ${idx + 1}`, type, download: dl });
-    });
-    const finalItems = dedupeItems(items);
-    if (!finalItems.length) return null;
+  // Pilih format progressive (video + audio menyatu dalam 1 MP4 tanpa butuh ffmpeg)
+  if (progressiveFormats.length > 0) {
+    const targetHeight = quality === '360p' ? 360 : 720;
+    const sorted = [...progressiveFormats].sort((a, b) => (b.height || 0) - (a.height || 0));
+    const chosen =
+      sorted.find((f) => (f.height || 0) <= targetHeight) || sorted[sorted.length - 1];
+
     return {
-      ok: true,
-      platform: detectPlatform(url),
-      source: 'rapidapi-aio',
-      title: json.title || 'Media Download',
-      thumb: safeHttps(json.thumbnail),
-      items: finalItems,
+      downloadUrl: chosen.url,
+      title,
+      thumbnail,
+      ext: 'mp4',
+      actualQuality: chosen.qualityLabel || `${chosen.height || 720}p`
     };
-  } catch {
-    return null;
   }
+
+  throw new Error(`InnerTube ${clientType}: Tidak ada URL stream langsung (terenkripsi/bot-check)`);
 }
 
-// =========================================================================
-// MAIN HANDLER
-// =========================================================================
-async function handler(req, res) {
-  setCors(res);
-  if (req.method === 'OPTIONS') return res.status(204).end();
+async function resolveYouTube(url, quality, isAudioOnly) {
+  const videoId = extractYouTubeId(url);
+  if (!videoId) {
+    throw new Error('ID video YouTube tidak ditemukan. Pastikan format tautan valid.');
+  }
 
-  // Mode Proxy Download (mengatasi CORS & menjaga user tetap di dalam APK)
-  if (req.method === 'GET' && String(req.query?.proxy || '') === '1') {
-    const target = String(req.query?.url || '').trim();
-    if (!isSafeRemoteUrl(target)) {
-      return res.status(400).json({ ok: false, error: 'URL proxy tidak valid.' });
-    }
-    const rawName = String(req.query?.filename || 'raga-media.mp4').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const normalizedUrl = `https://www.youtube.com/watch?v=${videoId}`;
+  const errors = [];
+
+  // Jalur 1: Custom Cobalt Instance (jika admin set COBALT_INSTANCE_URL di Vercel)
+  if (CUSTOM_COBALT_URL) {
     try {
-      const upstream = await fetchWithTimeout(
-        target,
-        { headers: { 'User-Agent': UA_DESKTOP } },
-        20000
-      );
-      if (!upstream.ok) {
-        return res.status(upstream.status).json({
-          ok: false,
-          error: 'File sumber menolak unduhan (HTTP ' + upstream.status + ').',
-        });
-      }
-      const lenHeader = Number(upstream.headers.get('content-length') || 0);
-      if (lenHeader > MAX_PROXY_BYTES) {
-        return res.status(413).json({
-          ok: false,
-          error: 'Ukuran file melebihi batas proxy serverless (~4.5 MB).',
-        });
-      }
-      const buf = Buffer.from(await upstream.arrayBuffer());
-      if (buf.length > MAX_PROXY_BYTES) {
-        return res.status(413).json({
-          ok: false,
-          error: 'Ukuran file melebihi batas proxy serverless (~4.5 MB).',
-        });
-      }
-      const contentType = upstream.headers.get('content-type') || 'application/octet-stream';
-      res.setHeader('Content-Type', contentType);
-      res.setHeader('Content-Disposition', `attachment; filename="${rawName}"`);
-      res.setHeader('Cache-Control', 'no-store');
-      res.setHeader('Content-Length', String(buf.length));
-      return res.status(200).send(buf);
+      const res = await resolveViaCobalt(CUSTOM_COBALT_URL, normalizedUrl, quality, isAudioOnly);
+      return { ...res, source: 'custom-cobalt' };
     } catch (e) {
-      return res.status(502).json({ ok: false, error: 'Proxy gagal mengambil file: ' + e.message });
+      errors.push(e.message);
     }
   }
 
-  // Ambil parameter dari POST body atau GET query
-  let body = {};
-  if (req.method === 'POST') {
-    if (typeof req.body === 'string') {
-      try { body = JSON.parse(req.body); } catch { body = {}; }
-    } else if (req.body && typeof req.body === 'object') {
-      body = req.body;
+  // Jalur 2: YouTube InnerTube IOS Client
+  try {
+    const res = await scrapeYouTubeInnerTube(videoId, quality, isAudioOnly, 'IOS');
+    return { ...res, source: 'innertube-ios' };
+  } catch (e) {
+    errors.push(e.message);
+  }
+
+  // Jalur 3: YouTube InnerTube ANDROID Client
+  try {
+    const res = await scrapeYouTubeInnerTube(videoId, quality, isAudioOnly, 'ANDROID');
+    return { ...res, source: 'innertube-android' };
+  } catch (e) {
+    errors.push(e.message);
+  }
+
+  // Jalur 4: YouTube InnerTube TV Embedded Client
+  try {
+    const res = await scrapeYouTubeInnerTube(videoId, quality, isAudioOnly, 'TV_EMBED');
+    return { ...res, source: 'innertube-tv' };
+  } catch (e) {
+    errors.push(e.message);
+  }
+
+  // Jalur 5: Public Cobalt Instances Fallback
+  for (const instance of PUBLIC_COBALT_INSTANCES) {
+    try {
+      const res = await resolveViaCobalt(instance, normalizedUrl, quality, isAudioOnly);
+      return { ...res, source: instance };
+    } catch (e) {
+      errors.push(e.message);
     }
-  } else {
-    body = req.query || {};
   }
 
-  if (String(body.action || '') === 'ping') {
-    return res.status(200).json({
-      ok: true,
-      mode: 'furina-vercel',
-      version: '24',
-      services: SUPPORTED_SERVICES,
-      rapidApiConfigured: !!process.env.RAPIDAPI_KEY,
-      saveNowConfigured: !!process.env.SAVENOW_KEY,
-    });
-  }
-
-  const url = String(body.url || '').trim();
-  const quality = String(body.quality || '720').trim().toLowerCase();
-  if (!isSafeRemoteUrl(url)) {
-    return res.status(400).json({ ok: false, error: 'Tempel tautan video yang valid (https://...).' });
-  }
-
-  const platform = String(body.platform || detectPlatform(url)).toLowerCase();
-  if (!SUPPORTED_SERVICES.includes(platform)) {
-    return res.status(400).json({
-      ok: false,
-      error: 'Platform belum didukung. Gunakan YouTube, TikTok, Instagram, atau Pinterest.',
-    });
-  }
-
-  let result = null;
-  if (platform === 'tiktok') result = await resolveTikTok(url, quality);
-  else if (platform === 'youtube') result = await resolveYouTube(url, quality);
-  else if (platform === 'instagram') result = await resolveInstagram(url);
-  else if (platform === 'pinterest') result = await resolvePinterest(url);
-
-  if (!result) result = await resolveSnapAny(url, quality);
-  if (!result) result = await resolveRapidAio(url, quality);
-
-  if (!result) {
-    return res.status(502).json({
-      ok: false,
-      error: `Semua jalur scraper untuk ${platform} gagal atau diblokir. Coba lagi nanti atau gunakan tautan lain.`,
-    });
-  }
-
-  return res.status(200).json(result);
+  const err = new Error(
+    'Semua jalur scraper untuk youtube gagal atau diblokir oleh IP server. Coba lagi nanti atau gunakan tautan lain.'
+  );
+  err.debug = errors;
+  throw err;
 }
 
-module.exports = handler;
+// ============================================================================
+// 4. TIKTOK RESOLVER (TikWM No-Watermark + Audio + Foto Slide)
+// ============================================================================
+async function resolveTikTok(url, quality, isAudioOnly) {
+  const apiUrl = `https://www.tikwm.com/api/?url=${encodeURIComponent(url)}&hd=1`;
+  const resp = await fetchWithTimeout(
+    apiUrl,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT_DESKTOP
+      }
+    },
+    12000
+  );
+
+  const json = await resp.json();
+  if (!json || json.code !== 0 || !json.data) {
+    throw new Error(json?.msg || 'Gagal mengambil data TikTok dari TikWM.');
+  }
+
+  const d = json.data;
+  const title = d.title || `TikTok_${d.id || Date.now()}`;
+  const thumbnail = d.cover || d.origin_cover || '';
+
+  // Cek jika postingan berupa foto slide
+  if (Array.isArray(d.images) && d.images.length > 0 && !isAudioOnly) {
+    return {
+      downloadUrl: d.images[0],
+      title,
+      thumbnail,
+      ext: 'jpg',
+      slides: d.images.map((imgUrl, idx) => ({
+        index: idx + 1,
+        url: imgUrl,
+        thumbnail: imgUrl,
+        type: 'photo'
+      })),
+      source: 'tikwm-slide'
+    };
+  }
+
+  if (isAudioOnly) {
+    const audioUrl = d.music || d.music_info?.play;
+    if (!audioUrl) throw new Error('Audio MP3 tidak tersedia untuk video TikTok ini.');
+    return {
+      downloadUrl: audioUrl,
+      title,
+      thumbnail,
+      ext: 'mp3',
+      source: 'tikwm-audio'
+    };
+  }
+
+  const videoUrl =
+    quality === '360p' ? d.wmplay || d.play : d.hdplay || d.play || d.wmplay;
+
+  if (!videoUrl) {
+    throw new Error('Tautan video MP4 TikTok kosong.');
+  }
+
+  return {
+    downloadUrl: videoUrl,
+    title,
+    thumbnail,
+    ext: 'mp4',
+    source: 'tikwm'
+  };
+}
+
+// ============================================================================
+// 5. INSTAGRAM RESOLVER (Cobalt + HTML/Embed Extractor)
+// ============================================================================
+async function resolveInstagram(url, quality, isAudioOnly) {
+  const errors = [];
+  const instances = CUSTOM_COBALT_URL
+    ? [CUSTOM_COBALT_URL, ...PUBLIC_COBALT_INSTANCES]
+    : PUBLIC_COBALT_INSTANCES;
+
+  for (const instance of instances) {
+    try {
+      const res = await resolveViaCobalt(instance, url, quality, isAudioOnly);
+      return { ...res, source: instance };
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+
+  // Fallback: Scrape halaman embed Instagram
+  try {
+    const cleanUrl = url.split('?')[0].replace(/\/+$/, '');
+    const embedUrl = `${cleanUrl}/embed/captioned/`;
+    const resp = await fetchWithTimeout(
+      embedUrl,
+      {
+        headers: {
+          'User-Agent': USER_AGENT_DESKTOP,
+          Accept: 'text/html,application/xhtml+xml'
+        }
+      },
+      10000
+    );
+
+    const html = await resp.text();
+    const videoMatch = html.match(/"video_url":"([^"]+)"/);
+    const imgMatch = html.match(/class="EmbeddedMediaImage"[^>]+src="([^"]+)"/);
+
+    if (videoMatch && videoMatch[1]) {
+      const rawVideo = JSON.parse(`"${videoMatch[1]}"`);
+      return {
+        downloadUrl: rawVideo,
+        title: 'Instagram_Reels',
+        thumbnail: imgMatch ? imgMatch[1].replace(/&amp;/g, '&') : '',
+        ext: 'mp4',
+        source: 'ig-embed'
+      };
+    }
+
+    if (imgMatch && imgMatch[1]) {
+      return {
+        downloadUrl: imgMatch[1].replace(/&amp;/g, '&'),
+        title: 'Instagram_Post',
+        thumbnail: imgMatch[1].replace(/&amp;/g, '&'),
+        ext: 'jpg',
+        source: 'ig-embed-img'
+      };
+    }
+  } catch (e) {
+    errors.push(`IG Embed: ${e.message}`);
+  }
+
+  const err = new Error('Gagal mengunduh dari Instagram. Pastikan akun tidak dikunci (private).');
+  err.debug = errors;
+  throw err;
+}
+
+// ============================================================================
+// 6. PINTEREST RESOLVER (Direct Pin Page Extractor + Cobalt)
+// ============================================================================
+async function resolvePinterest(url, quality, isAudioOnly) {
+  const errors = [];
+
+  try {
+    const resp = await fetchWithTimeout(
+      url,
+      {
+        headers: {
+          'User-Agent': USER_AGENT_DESKTOP,
+          Accept: 'text/html,application/xhtml+xml'
+        },
+        redirect: 'follow'
+      },
+      10000
+    );
+    const html = await resp.text();
+
+    // Cari video MP4 langsung dari CDN Pinterest (v1.pinimg.com)
+    const mp4Matches = html.match(/https:\/\/v1\.pinimg\.com\/videos\/[^"'\\\s]+\.mp4/g);
+    const thumbMatch = html.match(/https:\/\/i\.pinimg\.com\/(?:originals|736x)\/[^"'\\\s]+\.(?:jpg|png|webp)/);
+    const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const title = titleMatch ? titleMatch[1].replace(/\s*\|\s*Pinterest.*/i, '').trim() : 'Pinterest_Pin';
+
+    if (mp4Matches && mp4Matches.length > 0) {
+      // Prioritaskan kualitas tertinggi (720p / originals)
+      const bestMp4 =
+        mp4Matches.find((u) => u.includes('720p')) ||
+        mp4Matches.find((u) => u.includes('mc/expMp4')) ||
+        mp4Matches[0];
+
+      return {
+        downloadUrl: bestMp4,
+        title,
+        thumbnail: thumbMatch ? thumbMatch[0] : '',
+        ext: 'mp4',
+        source: 'pinterest-direct'
+      };
+    }
+
+    if (thumbMatch && thumbMatch[0]) {
+      return {
+        downloadUrl: thumbMatch[0],
+        title,
+        thumbnail: thumbMatch[0],
+        ext: 'jpg',
+        source: 'pinterest-image'
+      };
+    }
+  } catch (e) {
+    errors.push(`Pinterest Direct: ${e.message}`);
+  }
+
+  const instances = CUSTOM_COBALT_URL
+    ? [CUSTOM_COBALT_URL, ...PUBLIC_COBALT_INSTANCES]
+    : PUBLIC_COBALT_INSTANCES;
+
+  for (const instance of instances) {
+    try {
+      const res = await resolveViaCobalt(instance, url, quality, isAudioOnly);
+      return { ...res, source: instance };
+    } catch (e) {
+      errors.push(e.message);
+    }
+  }
+
+  const err = new Error('Gagal mengambil video/gambar Pinterest.');
+  err.debug = errors;
+  throw err;
+}
+
+// ============================================================================
+// MAIN HANDLER VERCEL
+// ============================================================================
+module.exports = async function handler(req, res) {
+  setCorsHeaders(res);
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  // Mode Proxy Binary Stream (GET /api/download?proxy=...&filename=...)
+  if (req.method === 'GET' && req.query && req.query.proxy) {
+    return handleProxyStream(req, res, req.query.proxy, req.query.filename);
+  }
+
+  try {
+    let body = req.body || {};
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch (_) {
+        body = {};
+      }
+    }
+
+    const url = String(body.url || req.query?.url || '').trim();
+    const quality = String(body.quality || req.query?.quality || '720p').trim().toLowerCase();
+    const requestedPlatform = String(body.platform || req.query?.platform || '').trim().toLowerCase();
+
+    if (!url) {
+      return res.status(400).json({
+        success: false,
+        error: 'Masukkan tautan video terlebih dahulu.'
+      });
+    }
+
+    if (!/^https?:\/\//i.test(url)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Format tautan tidak valid. Harus diawali http:// atau https://'
+      });
+    }
+
+    const platform =
+      requestedPlatform && requestedPlatform !== 'auto'
+        ? requestedPlatform
+        : detectPlatform(url);
+
+    const isAudioOnly = quality === 'mp3' || quality === 'audio';
+    let result;
+
+    switch (platform) {
+      case 'youtube':
+        result = await resolveYouTube(url, quality, isAudioOnly);
+        break;
+      case 'tiktok':
+        result = await resolveTikTok(url, quality, isAudioOnly);
+        break;
+      case 'instagram':
+      case 'ig':
+        result = await resolveInstagram(url, quality, isAudioOnly);
+        break;
+      case 'pinterest':
+        result = await resolvePinterest(url, quality, isAudioOnly);
+        break;
+      default:
+        return res.status(400).json({
+          success: false,
+          error: 'Platform tidak dikenali. Gunakan tautan YouTube, TikTok, Instagram, atau Pinterest.'
+        });
+    }
+
+    const filename = sanitizeFilename(result.title, result.ext || (isAudioOnly ? 'mp3' : 'mp4'));
+    const proxyUrl = buildProxyUrl(req, result.downloadUrl, filename);
+
+    // Sertakan semua variasi field agar kompatibel dengan frontend v20-v25
+    return res.status(200).json({
+      success: true,
+      status: 'success',
+      platform,
+      quality: result.actualQuality || quality,
+      audioOnly: isAudioOnly,
+      title: result.title || 'Raga_Tools_Media',
+      thumbnail: result.thumbnail || '',
+      filename,
+      url: result.downloadUrl,
+      downloadUrl: result.downloadUrl,
+      proxyUrl,
+      slides: result.slides || null,
+      source: result.source || 'raga-api'
+    });
+  } catch (err) {
+    return res.status(502).json({
+      success: false,
+      status: 'error',
+      error: err.message || 'Terjadi kesalahan pada server pengunduh.',
+      debug: err.debug || []
+    });
+  }
+};
