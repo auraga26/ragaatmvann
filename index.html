@@ -1447,24 +1447,7 @@
                 } catch (e) {}
             }
 
-            try {
-                const ctrl = new AbortController();
-                const timer = setTimeout(() => ctrl.abort(), 3200);
-                const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=8`, { signal: ctrl.signal });
-                clearTimeout(timer);
-                if (res.ok) {
-                    const data = await res.json();
-                    const songs = Array.isArray(data.results) ? data.results : [];
-                    const original = songs.find(s => s.previewUrl && !isInstrumentalOrCoverTitle(s.trackName)) || songs.find(s => s.previewUrl);
-                    if (original && original.previewUrl) {
-                        return {
-                            url: original.previewUrl,
-                            thumb: (original.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
-                            preview: true
-                        };
-                    }
-                }
-            } catch (e) {}
+            // Fallback iTunes 30 detik dihapus agar tidak memutar preview pendek
 
             return null;
         }
@@ -1536,7 +1519,7 @@
             }
 
             if (!streamUrl || !audioEl) {
-                if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • Standby`;
+                if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • Full audio tidak tersedia`;
                 isYtPlaying = false;
                 updateMusicPlayerUI(false);
                 return;
@@ -1614,24 +1597,7 @@
                 } catch (e) {}
             }
 
-            try {
-                const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&limit=12`);
-                if (res.ok) {
-                    const data = await res.json();
-                    const songs = (data.results || []).filter(s => s.trackName && s.previewUrl && !isInstrumentalOrCoverTitle(s.trackName));
-                    if (songs.length) {
-                        return songs.map(s => ({
-                            title: s.trackName || q,
-                            artist: s.artistName || 'Original Artist',
-                            streamUrl: s.previewUrl,
-                            thumb: (s.artworkUrl100 || '').replace('100x100bb', '300x300bb'),
-                            durationLabel: 'PREVIEW 30 DETIK',
-                            preview: true,
-                            searchTerm: `${s.trackName} ${s.artistName}`
-                        }));
-                    }
-                }
-            } catch (e) {}
+            // Fallback iTunes 30 detik dihapus agar hasil pencarian selalu full durasi
 
             const qLower = q.toLowerCase();
             return builtInYtCatalog
@@ -4502,7 +4468,11 @@
         else if (s === 0) { playTrackByIndex(currentTrackIndex + 1, false); }
     }
     function onErr() {
-        const t = cur; mode = 'audio';
+        const t = cur;
+        if (t) {
+            setLabel(t, 'Video dibatasi YouTube, mencoba server audio full...');
+        }
+        mode = 'audio';
         $('yt-embed-wrap').classList.add('hidden');
         if (t) executePlayTrackObject({ ...t, videoId: '', skipYt: true }, false);
     }
