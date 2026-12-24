@@ -4635,11 +4635,31 @@
             } catch (e) {}
         }, 500);
     }
+    let userPausedManually = false;
+
     function onState(e) {
         const s = e.data;
-        if (s === 1) { clearTimeout(watch); isYtPlaying = true; updateMusicPlayerUI(true); renderPublicMusicPlaylist(); const mk = $('yt-clean-mask'); if (mk) mk.classList.remove('is-paused'); }
-        else if (s === 2) { isYtPlaying = false; updateMusicPlayerUI(false); const mk = $('yt-clean-mask'); if (mk) mk.classList.add('is-paused'); }
-        else if (s === 0) { playTrackByIndex(currentTrackIndex + 1, false); }
+        if (s === 1) {
+            clearTimeout(watch);
+            userPausedManually = false;
+            isYtPlaying = true;
+            updateMusicPlayerUI(true);
+            renderPublicMusicPlaylist();
+            const mk = $('yt-clean-mask'); if (mk) mk.classList.remove('is-paused');
+            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+        } else if (s === 2) {
+            // Jika pause terjadi otomatis saat layar terkunci / tab di-background, paksa lanjutkan
+            if (document.hidden && !userPausedManually) {
+                setTimeout(() => { try { player.playVideo(); } catch (err) {} }, 250);
+                return;
+            }
+            isYtPlaying = false;
+            updateMusicPlayerUI(false);
+            const mk = $('yt-clean-mask'); if (mk) mk.classList.add('is-paused');
+            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+        } else if (s === 0) {
+            playTrackByIndex(currentTrackIndex + 1, false);
+        }
     }
     function onErr() {
         const t = cur;
@@ -4676,8 +4696,8 @@
     window.YTE = {
         key: getKey, lastErr: () => lastErr, apiSearch, search, resolve, play,
         active: () => mode === 'yt' && !!player,
-        pause: () => { try { player.pauseVideo(); } catch (e) {} },
-        resume: () => { try { player.playVideo(); } catch (e) {} },
+        pause: () => { userPausedManually = true; try { player.pauseVideo(); } catch (e) {} },
+        resume: () => { userPausedManually = false; try { player.playVideo(); } catch (e) {} },
         setMuted: (m) => { try { m ? player.mute() : player.unMute(); } catch (e) {} },
         seekPct: (p) => { try { const d = player.getDuration(); if (d > 0) player.seekTo(p / 100 * d, true); } catch (e) {} },
         unlock: () => { try { player.unMute(); player.playVideo(); } catch (e) {} },
@@ -4855,38 +4875,32 @@ window.toggleYtFullscreen = function() {
 window.updateRagaMediaSession = function(title, artist) {
     if ('mediaSession' in navigator) {
         try {
+            var imgEl = document.querySelector('#yt-cover-art-box img');
+            var thumb = imgEl && imgEl.src ? imgEl.src : '';
             navigator.mediaSession.metadata = new MediaMetadata({
                 title: title || 'Now Playing',
                 artist: artist || 'RGAATMVANN Music',
-                album: 'Web Music Player'
+                album: 'Web Music Player',
+                artwork: thumb ? [{ src: thumb, sizes: '512x512', type: 'image/jpeg' }] : []
             });
+            navigator.mediaSession.playbackState = (typeof isYtPlaying !== 'undefined' && isYtPlaying) ? 'playing' : 'paused';
             navigator.mediaSession.setActionHandler('play', function() {
                 if (window.YTE && window.YTE.active()) window.YTE.resume();
-                else {
-                    var btn = document.getElementById('yt-play-pause-btn');
-                    if (btn && !isYtPlaying) btn.click();
+                else if (typeof audioEl !== 'undefined' && audioEl && audioEl.src) {
+                    audioEl.play().catch(function(){});
                 }
             });
             navigator.mediaSession.setActionHandler('pause', function() {
                 if (window.YTE && window.YTE.active()) window.YTE.pause();
-                else {
-                    var btn = document.getElementById('yt-play-pause-btn');
-                    if (btn && isYtPlaying) btn.click();
+                else if (typeof audioEl !== 'undefined' && audioEl) {
+                    audioEl.pause();
                 }
             });
             navigator.mediaSession.setActionHandler('previoustrack', function() {
                 if (typeof playTrackByIndex === 'function') playTrackByIndex(currentTrackIndex - 1, false);
-                else {
-                    var prevBtn = document.getElementById('yt-prev-btn');
-                    if (prevBtn) prevBtn.click();
-                }
             });
             navigator.mediaSession.setActionHandler('nexttrack', function() {
                 if (typeof playTrackByIndex === 'function') playTrackByIndex(currentTrackIndex + 1, false);
-                else {
-                    var nextBtn = document.getElementById('yt-next-btn');
-                    if (nextBtn) nextBtn.click();
-                }
             });
         } catch (e) {}
     }
@@ -4902,8 +4916,8 @@ function tryKeepPlayingBg() {
     try {
         if (window.YTE && window.YTE.active() && typeof isYtPlaying !== 'undefined' && isYtPlaying) {
             window.YTE.resume();
-            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 120);
-            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 400);
+            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 200);
+            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 600);
         } else if (typeof audioEl !== 'undefined' && audioEl && audioEl.src && !audioEl.paused) {
             audioEl.play().catch(function(){});
         }
