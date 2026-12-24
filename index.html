@@ -1563,7 +1563,7 @@
             }
 
             // Mode <audio> langsung diprioritaskan agar tetap jalan saat layar mati / keluar web
-            if (window.YTE && false && !trackObj.skipYt) {
+            if (window.YTE && !trackObj.skipYt) {
                 const vid = await YTE.resolve(trackObj);
                 if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
             }
