@@ -4424,15 +4424,90 @@
         }
         return { title: title || 'Lagu YouTube', artist: artist || 'YouTube', videoId: id, thumb: 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg', durationLabel: 'FULL', searchTerm: ((title + ' ' + artist).trim()) || id, full: true };
     }
-    async function search(q) { const id = extractId(q); if (id) return [await fromLink(id)]; if (!getKey()) return null; const r = await apiSearch(q, 12); return r && r.length ? r : null; }
+    const pipedHosts = [
+        'https://pipedapi.kavin.rocks',
+        'https://api.piped.private.coffee',
+        'https://pipedapi.adminforge.de'
+    ];
+    const invidiousHosts = [
+        'https://invidious.nerdvpn.de',
+        'https://inv.nadeko.net',
+        'https://invidious.jing.rocks'
+    ];
+    async function ytMusicFallbackSearch(q, max) {
+        const limit = max || 12;
+        for (const host of pipedHosts) {
+            try {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 7000);
+                const r = await fetch(host + '/search?q=' + encodeURIComponent(q) + '&filter=music_songs', { signal: ctrl.signal });
+                clearTimeout(timer);
+                if (!r.ok) continue;
+                const j = await r.json();
+                const items = Array.isArray(j.items) ? j.items : [];
+                const mapped = items.map(it => {
+                    const id = extractId('https://www.youtube.com' + (it.url || '')) || (it.url || '').split('v=')[1] || '';
+                    if (!id || id.length !== 11) return null;
+                    return {
+                        title: it.title || q,
+                        artist: it.uploaderName || 'YouTube Music',
+                        videoId: id,
+                        thumb: it.thumbnail || ('https://i.ytimg.com/vi/' + id + '/mqdefault.jpg'),
+                        durationLabel: 'FULL',
+                        searchTerm: q,
+                        full: true
+                    };
+                }).filter(Boolean).slice(0, limit);
+                if (mapped.length) return mapped;
+            } catch (e) {}
+        }
+        for (const host of invidiousHosts) {
+            try {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 7000);
+                const r = await fetch(host + '/api/v1/search?q=' + encodeURIComponent(q) + '&type=video', { signal: ctrl.signal });
+                clearTimeout(timer);
+                if (!r.ok) continue;
+                const items = await r.json();
+                if (!Array.isArray(items)) continue;
+                const mapped = items.filter(it => it.videoId).map(it => {
+                    const c = clean(it.title, it.author);
+                    return {
+                        title: c.title,
+                        artist: c.artist,
+                        videoId: it.videoId,
+                        thumb: 'https://i.ytimg.com/vi/' + it.videoId + '/mqdefault.jpg',
+                        durationLabel: 'FULL',
+                        searchTerm: q,
+                        full: true
+                    };
+                }).slice(0, limit);
+                if (mapped.length) return mapped;
+            } catch (e) {}
+        }
+        return [];
+    }
+    async function search(q) {
+        const id = extractId(q);
+        if (id) return [await fromLink(id)];
+        if (getKey()) {
+            const r = await apiSearch(q, 12);
+            if (r && r.length) return r;
+        }
+        const fb = await ytMusicFallbackSearch(q, 12);
+        return fb.length ? fb : null;
+    }
     async function resolve(t) {
         if (t.videoId) return t.videoId;
         const term = (t.searchTerm || ((t.title || '') + ' ' + (t.artist || ''))).trim();
         if (!term) return '';
         const c = cacheGet(term); if (c) return c;
-        if (!getKey()) return '';
-        const r = await apiSearch(term, 1);
-        if (r && r[0]) { cacheSet(term, r[0].videoId); return r[0].videoId; }
+        if (getKey()) {
+            const r = await apiSearch(term, 1);
+            if (r && r[0]) { cacheSet(term, r[0].videoId); return r[0].videoId; }
+        }
+        const fb = await ytMusicFallbackSearch(term, 1);
+        if (fb && fb[0]) { cacheSet(term, fb[0].videoId); return fb[0].videoId; }
         return '';
     }
     function loadApi() {
