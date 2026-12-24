@@ -1562,11 +1562,7 @@
                 }
             }
 
-            // Mode <audio> langsung diprioritaskan agar tetap jalan saat layar mati / keluar web
-            if (window.YTE && !trackObj.skipYt) {
-                const vid = await YTE.resolve(trackObj);
-                if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
-            }
+            // 1. Prioritaskan mode <audio> langsung (MP3/M4A) agar tetap jalan saat layar mati / keluar web
             if (window.YTE) YTE.stop();
             let streamUrl = trackObj.streamUrl || '';
             let isPreview = !!trackObj.preview;
@@ -1585,7 +1581,16 @@
                 coverBox.innerHTML = `<img src="${escapeHtml(resolvedThumb)}" alt="" class="w-full h-full object-cover" onerror="resetMusicCoverArt(this.parentElement)">`;
             }
 
+            // 2. Fallback ke YouTube IFrame hanya jika stream <audio> tidak tersedia
             if (!streamUrl || !audioEl) {
+                if (window.YTE && !trackObj.skipYt) {
+                    if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • Memuat via YouTube...`;
+                    const vid = await YTE.resolve(trackObj);
+                    if (vid) {
+                        const okYt = await YTE.play(trackObj, vid, isAutoStart);
+                        if (okYt) return;
+                    }
+                }
                 if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • Full audio tidak tersedia`;
                 isYtPlaying = false;
                 updateMusicPlayerUI(false);
