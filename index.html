@@ -5470,5 +5470,377 @@ setInterval(function() {
 })();
 </script>
 
+<script id="raga-tools-ngl">
+(() => {
+    const NGL_API = 'https://api.nexadev.my.id/tools/nglspam/';
+    const qmDlBtn = document.getElementById('qm-open-downloader-btn');
+    const mainEl = document.querySelector('#public-app-view main');
+    if (!qmDlBtn || !mainEl) return;
+
+    // 1. Style Neo-Brutalism serasi dengan Quick Menu & Downloader
+    const st = document.createElement('style');
+    st.textContent = `
+        #qm-open-tools-btn {
+            width: 100%;
+            text-align: left;
+            background: #F4F3EF;
+            border: 2.5px solid #141414;
+            border-radius: 16px;
+            box-shadow: 0 3px 0 #141414;
+            padding: 14px;
+            margin-top: 10px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        #qm-open-tools-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #141414;
+        }
+        .qm-tools-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #E0E7FF;
+            border: 2px solid #141414;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #4F46E5;
+            flex-shrink: 0;
+        }
+        .qm-ngl-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #FFE4E6;
+            border: 2px solid #141414;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #E11D48;
+            flex-shrink: 0;
+        }
+        .tools-item-btn {
+            width: 100%;
+            text-align: left;
+            background: #F4F3EF;
+            border: 2.5px solid #141414;
+            border-radius: 16px;
+            box-shadow: 0 3px 0 #141414;
+            padding: 14px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            transition: transform 0.12s ease, box-shadow 0.12s ease;
+        }
+        .tools-item-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 #141414;
+        }
+        body.raga-dark #qm-open-tools-btn,
+        body.raga-dark .tools-item-btn {
+            background: #282B33 !important;
+            border-color: #3E4350 !important;
+            box-shadow: 0 3px 0 #0B0C0E !important;
+        }
+        body.raga-dark #qm-open-tools-btn .qm-dl-name,
+        body.raga-dark #qm-open-tools-btn .qm-dl-arrow,
+        body.raga-dark .tools-item-btn .qm-dl-name,
+        body.raga-dark .tools-item-btn .qm-dl-arrow {
+            color: #F4F3EF !important;
+        }
+        body.raga-dark #qm-open-tools-btn .qm-dl-sub,
+        body.raga-dark .tools-item-btn .qm-dl-sub {
+            color: #C9CDD6 !important;
+        }
+        @keyframes nglSpin { to { transform: rotate(360deg); } }
+        .ngl-spin { animation: nglSpin .7s linear infinite; display: inline-block; }
+    `;
+    document.head.appendChild(st);
+
+    // 2. Sisipkan tombol "Tools" di Quick Menu tepat di bawah "Downloader"
+    const toolsBtn = document.createElement('button');
+    toolsBtn.type = 'button';
+    toolsBtn.id = 'qm-open-tools-btn';
+    toolsBtn.innerHTML = `
+        <div class="qm-tools-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+        </div>
+        <div class="qm-dl-text">
+            <span class="qm-dl-name">Tools</span>
+            <span class="qm-dl-sub">Kirim NGL &amp; utilitas lainnya</span>
+        </div>
+        <span class="qm-dl-arrow">›</span>
+    `;
+    qmDlBtn.insertAdjacentElement('afterend', toolsBtn);
+
+    // 3. Buat Halaman Daftar Tools (#sec-tools)
+    const toolsSection = document.createElement('section');
+    toolsSection.id = 'sec-tools';
+    toolsSection.className = 'scroll-mt-20 space-y-4 pt-1 pg-hide';
+    toolsSection.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <button type="button" id="tools-back-home-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
+                <span>←</span>
+                <span>Kembali</span>
+            </button>
+            <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
+                TOOLS
+            </span>
+        </div>
+
+        <div class="neo-card p-4 sm:p-5 bg-white space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="qm-tools-icon-box">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+                </div>
+                <div>
+                    <h2 class="font-display font-extrabold text-lg text-[#141414] leading-tight">Menu Tools</h2>
+                    <p class="text-xs font-semibold text-gray-500">Pilih fitur yang ingin digunakan.</p>
+                </div>
+            </div>
+
+            <div class="space-y-2.5">
+                <button type="button" id="open-ngl-tool-btn" class="tools-item-btn">
+                    <div class="qm-ngl-icon-box">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                    </div>
+                    <div class="qm-dl-text">
+                        <span class="qm-dl-name">Kirim NGL</span>
+                        <span class="qm-dl-sub">Kirim pesan anonim ke link ngl.link</span>
+                    </div>
+                    <span class="qm-dl-arrow">›</span>
+                </button>
+            </div>
+        </div>
+    `;
+
+    // 4. Buat Halaman Kirim NGL (#sec-ngl) — API NexaDev
+    const nglSection = document.createElement('section');
+    nglSection.id = 'sec-ngl';
+    nglSection.className = 'scroll-mt-20 space-y-4 pt-1 pg-hide';
+    nglSection.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <button type="button" id="ngl-back-tools-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
+                <span>←</span>
+                <span>Kembali ke Tools</span>
+            </button>
+            <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
+                NGL SENDER
+            </span>
+        </div>
+
+        <div class="neo-card p-4 sm:p-5 bg-white space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="qm-ngl-icon-box">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+                </div>
+                <div>
+                    <h2 class="font-display font-extrabold text-lg text-[#141414] leading-tight">Kirim NGL</h2>
+                    <p class="text-xs font-semibold text-gray-500">Anon message tool • powered by NexaDev</p>
+                </div>
+            </div>
+
+            <form id="raga-ngl-form" class="space-y-4" novalidate>
+                <!-- LINK NGL -->
+                <div class="space-y-1.5">
+                    <label for="ngl-url" class="block font-mono-code font-bold text-[11px] text-[#141414]">LINK NGL *</label>
+                    <input id="ngl-url" type="url" required placeholder="https://ngl.link/username" autocomplete="off" spellcheck="false"
+                        class="neo-input w-full px-3.5 py-3 text-xs sm:text-sm font-semibold">
+                    <p class="text-[11px] font-medium text-gray-500">Contoh: <code class="font-mono-code">https://ngl.link/username</code></p>
+                </div>
+
+                <!-- PESAN -->
+                <div class="space-y-1.5">
+                    <label for="ngl-pesan" class="block font-mono-code font-bold text-[11px] text-[#141414]">PESAN ANONIM *</label>
+                    <textarea id="ngl-pesan" required rows="3" maxlength="500" placeholder="Tulis pesan anonim kamu di sini..."
+                        class="neo-input w-full px-3.5 py-3 text-xs sm:text-sm font-semibold resize-none"></textarea>
+                    <div class="flex justify-between text-[11px] font-semibold text-gray-500">
+                        <span>Maks 500 karakter</span>
+                        <span id="ngl-char-count">0 / 500</span>
+                    </div>
+                </div>
+
+                <!-- JUMLAH -->
+                <div class="space-y-1.5">
+                    <label for="ngl-jumlah" class="block font-mono-code font-bold text-[11px] text-[#141414]">JUMLAH (1 – 100)</label>
+                    <div class="flex items-center gap-2">
+                        <button type="button" id="ngl-dec" class="neo-btn w-12 h-12 rounded-xl bg-[#FFD600] text-[#141414] font-extrabold text-xl flex items-center justify-center">−</button>
+                        <input id="ngl-jumlah" type="number" value="1" min="1" max="100" required
+                            class="neo-input flex-1 px-3.5 py-3 text-center font-mono-code font-extrabold text-base">
+                        <button type="button" id="ngl-inc" class="neo-btn w-12 h-12 rounded-xl bg-[#5EC2FF] text-[#141414] font-extrabold text-xl flex items-center justify-center">+</button>
+                    </div>
+                </div>
+
+                <!-- SUBMIT -->
+                <button type="submit" id="ngl-submit-btn"
+                    class="neo-btn w-full py-3.5 px-4 rounded-xl bg-[#FF4D6D] text-white font-mono-code font-extrabold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2">
+                    <span id="ngl-submit-icon">🚀</span>
+                    <span id="ngl-submit-label">KIRIM PESAN NGL</span>
+                </button>
+            </form>
+
+            <!-- STATUS CARD -->
+            <div id="ngl-status-card" class="hidden rounded-xl border-2 border-[#141414] p-3 font-mono-code font-bold text-xs"></div>
+
+            <!-- RESPONSE JSON -->
+            <div class="rounded-xl bg-[#141414] border-2 border-[#141414] p-3 text-[#F4F3EF]">
+                <div class="font-mono-code font-extrabold text-[10px] text-[#FFD600] mb-1.5">RESPONSE SERVER:</div>
+                <pre id="ngl-response-box" class="text-[11px] font-mono-code whitespace-pre-wrap break-words text-[#C6FF3D] min-h-[56px]">// hasil akan muncul di sini...</pre>
+            </div>
+        </div>
+    `;
+
+    const footer = mainEl.querySelector('footer');
+    if (footer) {
+        mainEl.insertBefore(toolsSection, footer);
+        mainEl.insertBefore(nglSection, footer);
+    } else {
+        mainEl.appendChild(toolsSection);
+        mainEl.appendChild(nglSection);
+    }
+
+    // 5. Navigasi antar halaman
+    const allPages = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader', 'sec-tools', 'sec-ngl'];
+    function showOnlyPage(targetId) {
+        allPages.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('pg-hide', id !== targetId);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    toolsBtn.addEventListener('click', () => showOnlyPage('sec-tools'));
+    document.getElementById('open-ngl-tool-btn').addEventListener('click', () => showOnlyPage('sec-ngl'));
+    document.getElementById('ngl-back-tools-btn').addEventListener('click', () => showOnlyPage('sec-tools'));
+    document.getElementById('tools-back-home-btn').addEventListener('click', () => {
+        const homeNavBtn = document.querySelector('.bottom-nav-item[data-nav-target="sec-beranda"]');
+        if (homeNavBtn) homeNavBtn.click();
+        else showOnlyPage('sec-beranda');
+    });
+
+    // Tutup halaman Tools & NGL saat navigasi utama ditekan
+    document.addEventListener('click', (e) => {
+        if (
+            e.target.closest('.bottom-nav-item') ||
+            e.target.closest('a.drawer-nav-link[href^="#sec-"]') ||
+            e.target.closest('#qm-open-downloader-btn')
+        ) {
+            toolsSection.classList.add('pg-hide');
+            nglSection.classList.add('pg-hide');
+        }
+    }, true);
+
+    // 6. Logika Form NGL Sender
+    const form = document.getElementById('raga-ngl-form');
+    const urlInput = document.getElementById('ngl-url');
+    const pesanInput = document.getElementById('ngl-pesan');
+    const jumlahInput = document.getElementById('ngl-jumlah');
+    const charCount = document.getElementById('ngl-char-count');
+    const submitBtn = document.getElementById('ngl-submit-btn');
+    const submitIcon = document.getElementById('ngl-submit-icon');
+    const submitLabel = document.getElementById('ngl-submit-label');
+    const statusCard = document.getElementById('ngl-status-card');
+    const responseBox = document.getElementById('ngl-response-box');
+
+    pesanInput.addEventListener('input', () => {
+        charCount.textContent = `${pesanInput.value.length} / 500`;
+    });
+
+    function clampJumlah(v) {
+        let n = parseInt(v, 10);
+        if (Number.isNaN(n) || n < 1) return 1;
+        if (n > 100) return 100;
+        return n;
+    }
+
+    document.getElementById('ngl-dec').addEventListener('click', () => {
+        jumlahInput.value = clampJumlah(parseInt(jumlahInput.value, 10) - 1);
+    });
+    document.getElementById('ngl-inc').addEventListener('click', () => {
+        jumlahInput.value = clampJumlah(parseInt(jumlahInput.value, 10) + 1);
+    });
+    jumlahInput.addEventListener('change', () => {
+        jumlahInput.value = clampJumlah(jumlahInput.value);
+    });
+
+    function setLoading(on) {
+        submitBtn.disabled = on;
+        submitBtn.style.opacity = on ? '0.75' : '1';
+        if (on) {
+            submitIcon.textContent = '⏳';
+            submitIcon.classList.add('ngl-spin');
+            submitLabel.textContent = 'MENGIRIM...';
+        } else {
+            submitIcon.textContent = '🚀';
+            submitIcon.classList.remove('ngl-spin');
+            submitLabel.textContent = 'KIRIM PESAN NGL';
+        }
+    }
+
+    function showStatus(ok, text) {
+        statusCard.classList.remove('hidden');
+        statusCard.style.backgroundColor = ok ? '#C6FF3D' : '#FF4D6D';
+        statusCard.style.color = ok ? '#141414' : '#FFFFFF';
+        statusCard.textContent = (ok ? '✅ ' : '❌ ') + text;
+    }
+
+    function validate(url, pesan, jumlah) {
+        if (!url || !/^https?:\/\//i.test(url)) return 'Link NGL harus diawali http(s)://';
+        if (!/ngl\.link\//i.test(url)) return 'Link harus dari domain ngl.link';
+        if (!pesan) return 'Pesan tidak boleh kosong';
+        if (pesan.length > 500) return 'Pesan maksimal 500 karakter';
+        if (!Number.isInteger(jumlah) || jumlah < 1 || jumlah > 100) return 'Jumlah harus 1 – 100';
+        return null;
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const url = urlInput.value.trim();
+        const pesan = pesanInput.value.trim();
+        const jumlah = clampJumlah(jumlahInput.value);
+
+        const err = validate(url, pesan, jumlah);
+        if (err) {
+            responseBox.textContent = JSON.stringify({ error: err }, null, 2);
+            showStatus(false, err);
+            return;
+        }
+
+        setLoading(true);
+        responseBox.textContent = '// mengirim...';
+
+        const qs = new URLSearchParams({ url, pesan, jumlah: String(jumlah) }).toString();
+        try {
+            const res = await fetch(`${NGL_API}?${qs}`, {
+                method: 'GET',
+                headers: { 'Accept': 'application/json' }
+            });
+            let data;
+            try {
+                data = await res.json();
+            } catch {
+                throw new Error(`Respons bukan JSON (HTTP ${res.status})`);
+            }
+            responseBox.textContent = JSON.stringify(data, null, 2);
+            if (res.ok && data && data.status === true) {
+                showStatus(true, data.message || 'Berhasil mengirim pesan.');
+            } else {
+                showStatus(false, (data && data.message) || `Gagal (HTTP ${res.status})`);
+            }
+        } catch (err) {
+            responseBox.textContent = JSON.stringify({ error: err.message || String(err) }, null, 2);
+            showStatus(false, err.message || 'Terjadi kesalahan jaringan');
+        } finally {
+            setLoading(false);
+        }
+    });
+})();
+</script>
+
 </body>
 </html>
