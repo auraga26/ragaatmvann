@@ -1,10 +1,15 @@
-// api/download.js — Proxy Serverless Vercel untuk naze.dev (9xbuddy)
+// api/download.js — Proxy Serverless Vercel untuk api.nexadev.my.id/api/aio
 const { Readable } = require('stream');
 
-const DEFAULT_ENDPOINT = 'https://naze.dev/api/v1/download/9xbuddy';
-const MEDIA_URL_KEYS = ['downloadUrl', 'download_url', 'url', 'link', 'src', 'href'];
-const SKIP_EXT_RE = /\.(jpe?g|png|webp|gif|svg|ico)(\?|$)/i;
-const SKIP_PAGE_RE = /^https?:\/\/(www\.)?(youtube\.com\/watch|youtu\.be\/|tiktok\.com\/@|instagram\.com\/(p|reel)\/|pinterest\.com\/pin\/)/i;
+const DEFAULT_ENDPOINT = 'https://api.nexadev.my.id/api/aio';
+const MEDIA_URL_KEYS = [
+  'downloadUrl', 'download_url', 'url', 'link', 'src', 'href',
+  'hdplay', 'play', 'wmplay', 'music', 'audio', 'video',
+  'hd', 'sd', 'nowm', 'wm', 'download', 'mp4', 'mp3'
+];
+const SKIP_KEY_RE = /thumb|avatar|poster|cover|profile|icon|banner/i;
+const SKIP_EXT_RE = /\.(svg|ico|css|js)(\?|$)/i;
+const SKIP_PAGE_RE = /^https?:\/\/(www\.|m\.|vt\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/|tiktok\.com\/@|vt\.tiktok\.com\/|instagram\.com\/(p|reel|tv)\/|pinterest\.com\/pin\/|pin\.it\/)/i;
 
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -50,26 +55,67 @@ function sanitizeFilename(name, fallback) {
   return cleaned || 'raga-download.mp4';
 }
 
-function guessMediaMeta(obj, url) {
-  const combined = `${obj.type || ''} ${obj.mime || ''} ${obj.mimeType || ''} ${obj.ext || ''} ${obj.format || ''} ${obj.quality || ''} ${url}`.toLowerCase();
-  const isAudio =
-    combined.includes('audio') ||
-    /\.mp3(\?|$)|\.m4a(\?|$)|\.ogg(\?|$)|\.wav(\?|$)/.test(combined);
-  const extMatch = combined.match(/\.(mp4|mp3|m4a|webm|ogg|wav)(\?|$)/);
-  const ext = String(obj.ext || (extMatch ? extMatch[1] : isAudio ? 'mp3' : 'mp4'))
-    .replace(/[^a-z0-9]/gi, '')
-    .toLowerCase() || (isAudio ? 'mp3' : 'mp4');
-  const quality = String(obj.quality || obj.resolution || obj.label || (isAudio ? 'audio' : 'hd')).trim();
-  return { type: isAudio ? 'audio' : 'video', ext, quality };
+function normalizeTargetUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    const host = u.hostname.toLowerCase().replace(/^(www\.|m\.)/, '');
+    if (host === 'youtube.com') {
+      const shortMatch = u.pathname.match(/^\/shorts\/([a-zA-Z0-9_-]{6,})/);
+      if (shortMatch) return `https://www.youtube.com/watch?v=${shortMatch[1]}`;
+      const liveMatch = u.pathname.match(/^\/live\/([a-zA-Z0-9_-]{6,})/);
+      if (liveMatch) return `https://www.youtube.com/watch?v=${liveMatch[1]}`;
+      const v = u.searchParams.get('v');
+      if (u.pathname === '/watch' && v) return `https://www.youtube.com/watch?v=${v}`;
+    } else if (host === 'youtu.be') {
+      const id = u.pathname.replace(/^\/+/, '').split('/')[0];
+      if (/^[a-zA-Z0-9_-]{6,}$/.test(id)) return `https://www.youtube.com/watch?v=${id}`;
+    }
+    return u.toString();
+  } catch (_) {
+    return rawUrl;
+  }
 }
 
-function extractFormats(root, apiBase, baseTitle) {
+function guessMediaMeta(obj, url, key) {
+  const k = String(key || '').toLowerCase();
+  const combined = `${obj.type || ''} ${obj.mime || ''} ${obj.mimeType || ''} ${obj.ext || ''} ${obj.format || ''} ${obj.quality || ''} ${k} ${url}`.toLowerCase();
+
+  const isAudio =
+    k === 'music' ||
+    k === 'audio' ||
+    k === 'mp3' ||
+    combined.includes('audio') ||
+    /\.(mp3|m4a|ogg|wav)(\?|$)/.test(combined);
+
+  if (isAudio) {
+    const aMatch = combined.match(/\.(mp3|m4a|ogg|wav)(\?|$)/);
+    const ext = String(obj.ext || (aMatch ? aMatch[1] : 'mp3')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp3';
+    const quality = String(obj.quality || obj.label || 'audio').trim();
+    return { type: 'audio', ext, quality };
+  }
+
+  const iMatch = url.toLowerCase().match(/\.(jpe?g|png|webp|gif)(\?|$)/);
+  const isImage = !/video|mp4|webm/.test(combined) && (String(obj.type || '').toLowerCase() === 'image' || Boolean(iMatch));
+  if (isImage) {
+    let ext = String(obj.ext || (iMatch ? iMatch[1] : 'jpg')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
+    if (ext === 'jpeg') ext = 'jpg';
+    const quality = String(obj.quality || obj.label || 'image').trim();
+    return { type: 'image', ext, quality };
+  }
+
+  const vMatch = combined.match(/\.(mp4|webm)(\?|$)/);
+  const ext = String(obj.ext || (vMatch ? vMatch[1] : 'mp4')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
+  const quality = String(obj.quality || obj.resolution || obj.label || (k === 'hdplay' || k === 'hd' ? 'hd' : k === 'sd' ? 'sd' : 'video')).trim();
+  return { type: 'video', ext, quality };
+}
+
+function extractFormats(root, apiBase, baseTitle, inputUrl) {
   const seen = new Set();
   const results = [];
   const safeBase = sanitizeFilename(baseTitle, 'raga-media').replace(/\.[a-z0-9]{2,4}$/i, '');
 
   function walk(node, depth) {
-    if (!node || depth > 6) return;
+    if (!node || depth > 7) return;
     if (Array.isArray(node)) {
       for (const item of node) walk(item, depth + 1);
       return;
@@ -79,14 +125,15 @@ function extractFormats(root, apiBase, baseTitle) {
     for (const key of MEDIA_URL_KEYS) {
       const val = node[key];
       if (typeof val !== 'string' || !/^https?:\/\//i.test(val)) continue;
-      if (seen.has(val) || SKIP_EXT_RE.test(val) || SKIP_PAGE_RE.test(val)) continue;
-      if (/thumbnail|avatar|cover|image|poster/i.test(key)) continue;
+      if (seen.has(val) || val === inputUrl || SKIP_KEY_RE.test(key) || SKIP_EXT_RE.test(val) || SKIP_PAGE_RE.test(val)) continue;
 
       seen.add(val);
-      const meta = guessMediaMeta(node, val);
-      const filename = `${safeBase}-${meta.quality.replace(/[^a-zA-Z0-9]/g, '') || 'dl'}.${meta.ext}`;
+      const meta = guessMediaMeta(node, val, key);
+      const tag = meta.quality.replace(/[^a-zA-Z0-9]/g, '') || 'dl';
+      const filename = `${safeBase}-${tag}.${meta.ext}`;
+
       results.push({
-        label: String(node.label || node.quality || node.resolution || meta.quality),
+        label: String(node.label || node.quality || node.resolution || (key === 'hdplay' ? 'HD No WM' : key === 'play' ? 'No WM' : key === 'wmplay' ? 'Watermark' : meta.quality)),
         quality: meta.quality,
         type: meta.type,
         ext: meta.ext,
@@ -99,7 +146,7 @@ function extractFormats(root, apiBase, baseTitle) {
     }
 
     for (const k of Object.keys(node)) {
-      if (/thumb|image|avatar|poster|cover/i.test(k)) continue;
+      if (SKIP_KEY_RE.test(k)) continue;
       const child = node[k];
       if (child && typeof child === 'object') walk(child, depth + 1);
     }
@@ -123,7 +170,7 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // 1) Mode proxy binary agar file terunduh via Blob di dalam APK (tidak lempar ke Chrome)
+  // 1) Mode proxy binary agar file terunduh via Blob di dalam APK (tanpa keluar ke Chrome)
   const fileUrl = String(query.fileUrl || body.fileUrl || '').trim();
   if (fileUrl) {
     if (!isSafePublicHttpUrl(fileUrl)) {
@@ -174,7 +221,7 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // 2) Mode ekstrak link download dari naze.dev/api/v1/download/9xbuddy
+  // 2) Mode ekstrak media dari api.nexadev.my.id/api/aio
   const targetUrl = String(query.url || body.url || '').trim();
   if (!targetUrl || !isSafePublicHttpUrl(targetUrl)) {
     return res.status(400).json({
@@ -183,31 +230,34 @@ module.exports = async function handler(req, res) {
     });
   }
 
-  const endpoint = String(process.env.NAZE_ENDPOINT || DEFAULT_ENDPOINT).trim();
+  const endpoint = String(process.env.NEXADEV_ENDPOINT || DEFAULT_ENDPOINT).trim();
   let upstreamObj;
   try {
     upstreamObj = new URL(endpoint);
   } catch (_) {
-    return res.status(500).json({ success: false, error: 'Format NAZE_ENDPOINT tidak valid.' });
+    return res.status(500).json({ success: false, error: 'Format NEXADEV_ENDPOINT tidak valid.' });
   }
-  upstreamObj.searchParams.set('url', targetUrl);
+
+  const cleanTargetUrl = normalizeTargetUrl(targetUrl);
+  upstreamObj.searchParams.set('url', cleanTargetUrl);
 
   const headers = {
     Accept: 'application/json',
     'User-Agent': 'RagaTools-VercelProxy/1.0'
   };
 
-  const apiKey = String(process.env.NAZE_API_KEY || '').trim();
-  const authMode = String(process.env.NAZE_AUTH_MODE || 'x-api-key').toLowerCase().trim();
+  // Variabel terpisah agar NAZE_API_KEY lama tidak terkirim ke nexadev.my.id
+  const apiKey = String(process.env.NEXADEV_API_KEY || '').trim();
+  const authMode = String(process.env.NEXADEV_AUTH_MODE || 'none').toLowerCase().trim();
 
-  if (apiKey) {
+  if (apiKey && authMode !== 'none') {
     if (authMode === 'bearer') {
       headers.Authorization = `Bearer ${apiKey}`;
     } else if (authMode === 'query') {
-      const paramName = String(process.env.NAZE_AUTH_PARAM || 'apikey').trim();
+      const paramName = String(process.env.NEXADEV_AUTH_PARAM || 'apikey').trim();
       upstreamObj.searchParams.set(paramName, apiKey);
-    } else if (authMode !== 'none') {
-      const headerName = String(process.env.NAZE_AUTH_HEADER || 'x-api-key').trim();
+    } else {
+      const headerName = String(process.env.NEXADEV_AUTH_HEADER || 'x-api-key').trim();
       headers[headerName] = apiKey;
     }
   }
@@ -227,14 +277,18 @@ module.exports = async function handler(req, res) {
     let json;
     try { json = JSON.parse(text); } catch (_) { json = { rawText: text.slice(0, 2000) }; }
 
+    const upstreamMsg =
+      typeof json?.error === 'string'
+        ? json.error
+        : json?.message || json?.msg || json?.detail || json?.error?.message || '';
+
     if (!upstream.ok) {
       return res.status(upstream.status).json({
         success: false,
-        error: `Upstream naze.dev HTTP ${upstream.status}`,
-        hint:
-          upstream.status === 401 || upstream.status === 403
-            ? 'Cek NAZE_API_KEY dan ubah NAZE_AUTH_MODE di Vercel (x-api-key / bearer / query).'
-            : undefined,
+        error: upstreamMsg
+          ? `nexadev.my.id HTTP ${upstream.status}: ${String(upstreamMsg).slice(0, 180)}`
+          : `Upstream nexadev.my.id HTTP ${upstream.status}`,
+        sentUrl: cleanTargetUrl,
         upstream: json
       });
     }
@@ -246,11 +300,22 @@ module.exports = async function handler(req, res) {
       json?.metadata?.title ||
       'raga-media';
     const apiBase = getBaseUrl(req);
-    const formats = extractFormats(json, apiBase, title);
+    const formats = extractFormats(json, apiBase, title, cleanTargetUrl);
+
+    if (formats.length === 0 && (json?.status === false || json?.success === false)) {
+      return res.status(400).json({
+        success: false,
+        error: upstreamMsg
+          ? `nexadev.my.id gagal: ${String(upstreamMsg).slice(0, 180)}`
+          : 'nexadev.my.id mengembalikan status gagal.',
+        sentUrl: cleanTargetUrl,
+        raw: json
+      });
+    }
 
     return res.status(200).json({
       success: true,
-      source: 'naze.dev/9xbuddy',
+      source: 'api.nexadev.my.id/aio',
       title,
       formats,
       raw: json
@@ -259,7 +324,7 @@ module.exports = async function handler(req, res) {
     clearTimeout(timer);
     return res.status(502).json({
       success: false,
-      error: `Gagal menghubungi naze.dev: ${err.message}`
+      error: `Gagal menghubungi api.nexadev.my.id: ${err.message}`
     });
   }
 };
