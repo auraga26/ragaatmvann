@@ -4233,7 +4233,7 @@
     const secBeranda = $('sec-beranda');
     if (secBeranda) {
         secBeranda.insertAdjacentHTML('afterbegin', `<div id="rw-top-wrap" style="display:grid;gap:10px;margin:0">
-            <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFFFFF;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
+            <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFD600;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
         </div>`);
     }
     const host = $('home-widgets') || $('sec-beranda');
@@ -4667,6 +4667,21 @@
     right: 12px !important;
     bottom: 136px !important;
     z-index: 39 !important;
+  }
+  /* Background kuning untuk tulisan berjalan Selamat Datang Kembali */
+  #rw-ann,
+  #rw-top-wrap #rw-ann,
+  body.raga-dark #rw-ann,
+  body.raga-dark #rw-top-wrap #rw-ann {
+    background: #FFD600 !important;
+    background-color: #FFD600 !important;
+    color: #141414 !important;
+    border: 2.5px solid #141414 !important;
+    box-shadow: 0 4px 0 #141414 !important;
+  }
+  #rw-ann *,
+  body.raga-dark #rw-ann * {
+    color: #141414 !important;
   }
 </style>
 
