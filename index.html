@@ -574,7 +574,59 @@
                             </span>
                         </div>
 
-                        <div id="yt-embed-wrap" class="hidden rounded-xl overflow-hidden border-2 border-white/20" style="aspect-ratio:16/9;background:#000"><style>#yt-embed-wrap iframe{width:100%;height:100%;display:block}</style><div id="yt-embed"></div></div>
+                        <div id="yt-embed-wrap" class="hidden rounded-xl overflow-hidden border-2 border-white/20 relative" style="aspect-ratio:16/9;background:#000">
+                            <style>
+                                #yt-embed-wrap { position: relative; overflow: hidden; background: #000; }
+                                #yt-embed-wrap iframe {
+                                    position: absolute;
+                                    top: -22%;
+                                    left: -2%;
+                                    width: 104%;
+                                    height: 144%;
+                                    border: 0;
+                                    display: block;
+                                    pointer-events: none;
+                                }
+                                #yt-embed-wrap:fullscreen, #yt-embed-wrap:-webkit-full-screen {
+                                    border-radius: 0 !important;
+                                    border: none !important;
+                                    width: 100vw !important;
+                                    height: 100vh !important;
+                                    aspect-ratio: auto !important;
+                                }
+                                #yt-embed-wrap:fullscreen iframe, #yt-embed-wrap:-webkit-full-screen iframe {
+                                    top: 0;
+                                    left: 0;
+                                    width: 100%;
+                                    height: 100%;
+                                    pointer-events: auto;
+                                }
+                                #yt-fs-btn {
+                                    position: absolute;
+                                    right: 10px;
+                                    bottom: 10px;
+                                    z-index: 30;
+                                    width: 34px;
+                                    height: 34px;
+                                    border-radius: 10px;
+                                    border: 1.5px solid rgba(255,255,255,0.45);
+                                    background: rgba(0,0,0,0.65);
+                                    color: #FFD600;
+                                    display: flex;
+                                    align-items: center;
+                                    justify-content: center;
+                                    cursor: pointer;
+                                    backdrop-filter: blur(4px);
+                                    font-size: 16px;
+                                    line-height: 1;
+                                }
+                                #yt-fs-btn:active { transform: scale(0.92); }
+                            </style>
+                            <div id="yt-embed"></div>
+                            <button type="button" id="yt-fs-btn" onclick="window.toggleYtFullscreen && window.toggleYtFullscreen()" title="Perbesar Video Fullscreen" aria-label="Perbesar Video">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
+                            </button>
+                        </div>
                         <div class="space-y-1">
                             <input type="range" id="yt-seek-bar" min="0" max="100" value="0" class="w-full accent-[#FFD600] h-1.5 bg-white/20 rounded-lg cursor-pointer">
                         </div>
@@ -2994,7 +3046,15 @@
             pullStateFromGlobalCloud().catch(() => {}).finally(() => document.getElementById('boot-loader')?.remove());
             setInterval(pullStateFromGlobalCloud, 15000);
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) pullStateFromGlobalCloud();
+                if (!document.hidden) {
+                    pullStateFromGlobalCloud();
+                } else {
+                    try {
+                        if (window.YTE && window.YTE.active() && typeof isYtPlaying !== 'undefined' && isYtPlaying) {
+                            setTimeout(() => { try { window.YTE.resume(); } catch (e) {} }, 150);
+                        }
+                    } catch (e) {}
+                }
             });
 
             const fbBadge = document.getElementById('admin-feedback-badge');
@@ -4588,7 +4648,7 @@
             if (!player) {
                 await new Promise((resolve, reject) => {
                     const to = setTimeout(() => reject(new Error('timeout')), 10000);
-                    player = new YT.Player('yt-embed', { videoId: vid, playerVars: { playsinline: 1, rel: 0, modestbranding: 1, origin: location.origin, autoplay: 1 }, events: { onReady: () => { clearTimeout(to); resolve(); }, onStateChange: onState, onError: onErr } });
+                    player = new YT.Player('yt-embed', { videoId: vid, playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, showinfo: 0, iv_load_policy: 3, disablekb: 1, fs: 0, origin: location.origin, autoplay: 1 }, events: { onReady: () => { clearTimeout(to); resolve(); }, onStateChange: onState, onError: onErr } });
                 });
             } else { try { player.stopVideo(); } catch (e) {} player.loadVideoById({ videoId: vid, startSeconds: 0 }); }
             if (auto || isAudioMuted) { player.mute(); if (auto) { isAudioMuted = true; pendingAutoPlayUnlock = true; } updateMuteButtonUI(); }
@@ -4599,7 +4659,7 @@
             clearTimeout(watch);
             watch = setTimeout(() => { if (mode === 'yt' && !isYtPlaying) { setLabel(t, 'Ketuk PLAY untuk memutar'); updateMusicPlayerUI(false); } }, 3500);
             return true;
-        } catch (e) { player = null; mode = 'audio'; wrap.classList.add('hidden'); const f = $('yt-embed-wrap'); if (f && !f.querySelector('iframe')) f.innerHTML = '<div id="yt-embed"></div>'; return false; }
+        } catch (e) { player = null; mode = 'audio'; wrap.classList.add('hidden'); const f = $('yt-embed-wrap'); if (f && !f.querySelector('iframe')) { const d = document.createElement('div'); d.id = 'yt-embed'; f.insertBefore(d, f.firstChild); } return false; }
     }
     window.YTE = {
         key: getKey, lastErr: () => lastErr, apiSearch, search, resolve, play,
@@ -4764,6 +4824,62 @@
     color: #141414 !important;
   }
 </style>
+
+
+<script>
+window.toggleYtFullscreen = function() {
+    var box = document.getElementById('yt-embed-wrap');
+    if (!box) return;
+    var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+        if (box.requestFullscreen) box.requestFullscreen().catch(function(){});
+        else if (box.webkitRequestFullscreen) box.webkitRequestFullscreen();
+    } else {
+        if (document.exitFullscreen) document.exitFullscreen().catch(function(){});
+        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    }
+};
+
+window.updateRagaMediaSession = function(title, artist) {
+    if ('mediaSession' in navigator) {
+        try {
+            navigator.mediaSession.metadata = new MediaMetadata({
+                title: title || 'Now Playing',
+                artist: artist || 'RGAATMVANN Music',
+                album: 'Web Music Player'
+            });
+            navigator.mediaSession.setActionHandler('play', function() {
+                if (window.YTE && window.YTE.active()) window.YTE.resume();
+                else if (typeof togglePlayPause === 'function') togglePlayPause();
+            });
+            navigator.mediaSession.setActionHandler('pause', function() {
+                if (window.YTE && window.YTE.active()) window.YTE.pause();
+                else if (typeof togglePlayPause === 'function') togglePlayPause();
+            });
+            navigator.mediaSession.setActionHandler('previoustrack', function() {
+                if (typeof playPrevTrack === 'function') playPrevTrack();
+            });
+            navigator.mediaSession.setActionHandler('nexttrack', function() {
+                if (typeof playNextTrack === 'function') playNextTrack();
+            });
+        } catch (e) {}
+    }
+};
+
+// Keep MediaSession synced with the displayed song title & artist
+setInterval(function() {
+    var tEl = document.getElementById('yt-now-playing-title');
+    var aEl = document.getElementById('yt-now-playing-artist');
+    if (tEl && window.updateRagaMediaSession) {
+        var title = (tEl.textContent || '').trim();
+        var artist = aEl ? (aEl.textContent || '').trim() : '';
+        if (title && window._lastMsTitle !== title) {
+            window._lastMsTitle = title;
+            window.updateRagaMediaSession(title, artist);
+        }
+    }
+}, 2000);
+</script>
 
 </body>
 </html>
