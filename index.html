@@ -1562,8 +1562,8 @@
                 }
             }
 
-            // Mode <audio> langsung diprioritaskan agar tetap jalan saat layar mati / keluar web
-            if (window.YTE && false && !trackObj.skipYt) {
+            // Putar lewat YouTube; server audio hanya cadangan
+            if (window.YTE && !trackObj.skipYt && !trackObj.streamUrl) {
                 const vid = await YTE.resolve(trackObj);
                 if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
             }
@@ -4710,6 +4710,7 @@
             return true;
         } catch (e) { player = null; mode = 'audio'; wrap.classList.add('hidden'); const f = $('yt-embed-wrap'); if (f && !f.querySelector('iframe')) { const d = document.createElement('div'); d.id = 'yt-embed'; f.insertBefore(d, f.firstChild); } return false; }
     }
+    loadApi().catch(() => {}); // muat API YouTube lebih awal agar tombol PLAY cepat merespons
     window.YTE = {
         key: getKey, lastErr: () => lastErr, apiSearch, search, resolve, play,
         active: () => mode === 'yt' && !!player,
