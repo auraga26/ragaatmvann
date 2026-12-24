@@ -1,4 +1,4 @@
-// api/download.js — Proxy Serverless Vercel untuk api.nexadev.my.id/api/aio
+// api/download.js — Proxy Serverless Vercel untuk Nexa API (api.nexadev.my.id/api/aio)
 const { Readable } = require('stream');
 
 const DEFAULT_ENDPOINT = 'https://api.nexadev.my.id/api/aio';
@@ -9,7 +9,7 @@ const MEDIA_URL_KEYS = [
 ];
 const SKIP_KEY_RE = /thumb|avatar|poster|cover|profile|icon|banner/i;
 const SKIP_EXT_RE = /\.(svg|ico|css|js)(\?|$)/i;
-const SKIP_PAGE_RE = /^https?:\/\/(www\.|m\.|vt\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/|tiktok\.com\/@|vt\.tiktok\.com\/|instagram\.com\/(p|reel|tv)\/|pinterest\.com\/pin\/|pin\.it\/)/i;
+const SKIP_PAGE_RE = /^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch|shorts|live)|youtu\.be\/|tiktok\.com\/@|instagram\.com\/(p|reel|tv)\/|pinterest\.com\/pin\/|pin\.it\/)|^https?:\/\/(vt|vm)\.tiktok\.com\//i;
 
 function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -55,7 +55,7 @@ function sanitizeFilename(name, fallback) {
   return cleaned || 'raga-download.mp4';
 }
 
-function normalizeTargetUrl(rawUrl) {
+function normalizeYoutubeUrl(rawUrl) {
   try {
     const u = new URL(rawUrl);
     const host = u.hostname.toLowerCase().replace(/^(www\.|m\.)/, '');
@@ -70,7 +70,7 @@ function normalizeTargetUrl(rawUrl) {
       const id = u.pathname.replace(/^\/+/, '').split('/')[0];
       if (/^[a-zA-Z0-9_-]{6,}$/.test(id)) return `https://www.youtube.com/watch?v=${id}`;
     }
-    return u.toString();
+    return rawUrl;
   } catch (_) {
     return rawUrl;
   }
@@ -78,7 +78,9 @@ function normalizeTargetUrl(rawUrl) {
 
 function guessMediaMeta(obj, url, key) {
   const k = String(key || '').toLowerCase();
-  const combined = `${obj.type || ''} ${obj.mime || ''} ${obj.mimeType || ''} ${obj.ext || ''} ${obj.format || ''} ${obj.quality || ''} ${k} ${url}`.toLowerCase();
+  const rawMime = obj.mime || obj.mimeType || obj.mime_type || '';
+  const rawExt = obj.ext || obj.extension || '';
+  const combined = `${obj.type || ''} ${rawMime} ${rawExt} ${obj.format || ''} ${obj.quality || ''} ${k} ${url}`.toLowerCase();
 
   const isAudio =
     k === 'music' ||
@@ -89,7 +91,7 @@ function guessMediaMeta(obj, url, key) {
 
   if (isAudio) {
     const aMatch = combined.match(/\.(mp3|m4a|ogg|wav)(\?|$)/);
-    const ext = String(obj.ext || (aMatch ? aMatch[1] : 'mp3')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp3';
+    const ext = String(rawExt || (aMatch ? aMatch[1] : 'mp3')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp3';
     const quality = String(obj.quality || obj.label || 'audio').trim();
     return { type: 'audio', ext, quality };
   }
@@ -97,16 +99,30 @@ function guessMediaMeta(obj, url, key) {
   const iMatch = url.toLowerCase().match(/\.(jpe?g|png|webp|gif)(\?|$)/);
   const isImage = !/video|mp4|webm/.test(combined) && (String(obj.type || '').toLowerCase() === 'image' || Boolean(iMatch));
   if (isImage) {
-    let ext = String(obj.ext || (iMatch ? iMatch[1] : 'jpg')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
+    let ext = String(rawExt || (iMatch ? iMatch[1] : 'jpg')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'jpg';
     if (ext === 'jpeg') ext = 'jpg';
     const quality = String(obj.quality || obj.label || 'image').trim();
     return { type: 'image', ext, quality };
   }
 
   const vMatch = combined.match(/\.(mp4|webm)(\?|$)/);
-  const ext = String(obj.ext || (vMatch ? vMatch[1] : 'mp4')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
+  const ext = String(rawExt || (vMatch ? vMatch[1] : 'mp4')).replace(/[^a-z0-9]/gi, '').toLowerCase() || 'mp4';
   const quality = String(obj.quality || obj.resolution || obj.label || (k === 'hdplay' || k === 'hd' ? 'hd' : k === 'sd' ? 'sd' : 'video')).trim();
   return { type: 'video', ext, quality };
+}
+
+function findThumbnail(root) {
+  return (
+    root?.thumbnail ||
+    root?.thumb ||
+    root?.cover ||
+    root?.data?.thumbnail ||
+    root?.data?.thumb ||
+    root?.data?.cover ||
+    root?.result?.thumbnail ||
+    root?.result?.cover ||
+    ''
+  );
 }
 
 function extractFormats(root, apiBase, baseTitle, inputUrl) {
@@ -137,7 +153,7 @@ function extractFormats(root, apiBase, baseTitle, inputUrl) {
         quality: meta.quality,
         type: meta.type,
         ext: meta.ext,
-        size: node.size || node.filesize || node.contentLength || null,
+        size: node.formattedSize || node.size || node.filesize || node.contentLength || null,
         url: val,
         proxyUrl: apiBase
           ? `${apiBase}/api/download?fileUrl=${encodeURIComponent(val)}&filename=${encodeURIComponent(filename)}`
@@ -154,6 +170,31 @@ function extractFormats(root, apiBase, baseTitle, inputUrl) {
 
   walk(root, 0);
   return results;
+}
+
+async function callNexa(endpoint, urlValue, extraHeaders) {
+  const upstreamObj = new URL(endpoint);
+  upstreamObj.searchParams.set('url', urlValue);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const upstream = await fetch(upstreamObj.toString(), {
+      method: 'GET',
+      headers: extraHeaders,
+      signal: controller.signal
+    });
+    const text = await upstream.text();
+    let json;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {
+      json = { rawText: text.slice(0, 2000) };
+    }
+    return { ok: upstream.ok, status: upstream.status, json };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 module.exports = async function handler(req, res) {
@@ -221,7 +262,7 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // 2) Mode ekstrak media dari api.nexadev.my.id/api/aio
+  // 2) Mode ekstrak media lewat Nexa API (/api/aio — tanpa API key)
   const targetUrl = String(query.url || body.url || '').trim();
   if (!targetUrl || !isSafePublicHttpUrl(targetUrl)) {
     return res.status(400).json({
@@ -231,85 +272,72 @@ module.exports = async function handler(req, res) {
   }
 
   const endpoint = String(process.env.NEXADEV_ENDPOINT || DEFAULT_ENDPOINT).trim();
-  let upstreamObj;
   try {
-    upstreamObj = new URL(endpoint);
+    new URL(endpoint);
   } catch (_) {
     return res.status(500).json({ success: false, error: 'Format NEXADEV_ENDPOINT tidak valid.' });
   }
-
-  const cleanTargetUrl = normalizeTargetUrl(targetUrl);
-  upstreamObj.searchParams.set('url', cleanTargetUrl);
 
   const headers = {
     Accept: 'application/json',
     'User-Agent': 'RagaTools-VercelProxy/1.0'
   };
 
-  // Variabel terpisah agar NAZE_API_KEY lama tidak terkirim ke nexadev.my.id
-  const apiKey = String(process.env.NEXADEV_API_KEY || '').trim();
-  const authMode = String(process.env.NEXADEV_AUTH_MODE || 'none').toLowerCase().trim();
-
-  if (apiKey && authMode !== 'none') {
-    if (authMode === 'bearer') {
-      headers.Authorization = `Bearer ${apiKey}`;
-    } else if (authMode === 'query') {
-      const paramName = String(process.env.NEXADEV_AUTH_PARAM || 'apikey').trim();
-      upstreamObj.searchParams.set(paramName, apiKey);
-    } else {
-      const headerName = String(process.env.NEXADEV_AUTH_HEADER || 'x-api-key').trim();
-      headers[headerName] = apiKey;
-    }
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
-
   try {
-    const upstream = await fetch(upstreamObj.toString(), {
-      method: 'GET',
-      headers,
-      signal: controller.signal
-    });
-    clearTimeout(timer);
+    const apiBase = getBaseUrl(req);
+    let sentUrl = targetUrl;
+    let attempt = await callNexa(endpoint, sentUrl, headers);
+    let title =
+      attempt.json?.title ||
+      attempt.json?.data?.title ||
+      attempt.json?.result?.title ||
+      attempt.json?.metadata?.title ||
+      'raga-media';
+    let formats = attempt.ok ? extractFormats(attempt.json, apiBase, title, sentUrl) : [];
 
-    const text = await upstream.text();
-    let json;
-    try { json = JSON.parse(text); } catch (_) { json = { rawText: text.slice(0, 2000) }; }
+    // Fallback otomatis: jika link YouTube Shorts/youtu.be gagal atau kosong, coba format watch?v=
+    const normalizedUrl = normalizeYoutubeUrl(targetUrl);
+    if ((!attempt.ok || formats.length === 0) && normalizedUrl !== targetUrl) {
+      const retry = await callNexa(endpoint, normalizedUrl, headers);
+      const retryTitle =
+        retry.json?.title ||
+        retry.json?.data?.title ||
+        retry.json?.result?.title ||
+        retry.json?.metadata?.title ||
+        'raga-media';
+      const retryFormats = retry.ok ? extractFormats(retry.json, apiBase, retryTitle, normalizedUrl) : [];
+      if (retry.ok && (retryFormats.length > 0 || !attempt.ok)) {
+        attempt = retry;
+        sentUrl = normalizedUrl;
+        title = retryTitle;
+        formats = retryFormats;
+      }
+    }
 
     const upstreamMsg =
-      typeof json?.error === 'string'
-        ? json.error
-        : json?.message || json?.msg || json?.detail || json?.error?.message || '';
+      typeof attempt.json?.error === 'string'
+        ? attempt.json.error
+        : attempt.json?.message || attempt.json?.msg || attempt.json?.detail || attempt.json?.error?.message || '';
 
-    if (!upstream.ok) {
-      return res.status(upstream.status).json({
+    if (!attempt.ok) {
+      return res.status(attempt.status).json({
         success: false,
         error: upstreamMsg
-          ? `nexadev.my.id HTTP ${upstream.status}: ${String(upstreamMsg).slice(0, 180)}`
-          : `Upstream nexadev.my.id HTTP ${upstream.status}`,
-        sentUrl: cleanTargetUrl,
-        upstream: json
+          ? `Nexa API HTTP ${attempt.status}: ${String(upstreamMsg).slice(0, 180)}`
+          : `Upstream Nexa API HTTP ${attempt.status}`,
+        sentUrl,
+        upstream: attempt.json
       });
     }
 
-    const title =
-      json?.title ||
-      json?.data?.title ||
-      json?.result?.title ||
-      json?.metadata?.title ||
-      'raga-media';
-    const apiBase = getBaseUrl(req);
-    const formats = extractFormats(json, apiBase, title, cleanTargetUrl);
-
-    if (formats.length === 0 && (json?.status === false || json?.success === false)) {
+    if (formats.length === 0 && (attempt.json?.status === false || attempt.json?.success === false || attempt.json?.error)) {
       return res.status(400).json({
         success: false,
         error: upstreamMsg
-          ? `nexadev.my.id gagal: ${String(upstreamMsg).slice(0, 180)}`
-          : 'nexadev.my.id mengembalikan status gagal.',
-        sentUrl: cleanTargetUrl,
-        raw: json
+          ? `Nexa API gagal: ${String(upstreamMsg).slice(0, 180)}`
+          : 'Nexa API mengembalikan status gagal.',
+        sentUrl,
+        raw: attempt.json
       });
     }
 
@@ -317,14 +345,14 @@ module.exports = async function handler(req, res) {
       success: true,
       source: 'api.nexadev.my.id/aio',
       title,
+      thumbnail: findThumbnail(attempt.json),
       formats,
-      raw: json
+      raw: attempt.json
     });
   } catch (err) {
-    clearTimeout(timer);
     return res.status(502).json({
       success: false,
-      error: `Gagal menghubungi api.nexadev.my.id: ${err.message}`
+      error: `Gagal menghubungi Nexa API: ${err.message}`
     });
   }
 };
