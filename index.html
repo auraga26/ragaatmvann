@@ -579,10 +579,10 @@
                                 #yt-embed-wrap { position: relative; overflow: hidden; background: #000; }
                                 #yt-embed-wrap iframe {
                                     position: absolute;
-                                    top: -22%;
-                                    left: -2%;
-                                    width: 104%;
-                                    height: 144%;
+                                    top: -28%;
+                                    left: -4%;
+                                    width: 108%;
+                                    height: 156%;
                                     border: 0;
                                     display: block;
                                     pointer-events: none;
@@ -621,8 +621,20 @@
                                     line-height: 1;
                                 }
                                 #yt-fs-btn:active { transform: scale(0.92); }
+                                /* Lapisan bersih untuk menutupi tombol play/pause bawaan YT */
+                                #yt-clean-mask {
+                                    position: absolute;
+                                    inset: 0;
+                                    z-index: 20;
+                                    background: transparent;
+                                    cursor: pointer;
+                                }
+                                #yt-clean-mask.is-paused {
+                                    background: rgba(0, 0, 0, 0.25);
+                                }
                             </style>
                             <div id="yt-embed"></div>
+                            <div id="yt-clean-mask" onclick="window.toggleYtFromMask && window.toggleYtFromMask()" title="Play / Pause"></div>
                             <button type="button" id="yt-fs-btn" onclick="window.toggleYtFullscreen && window.toggleYtFullscreen()" title="Perbesar Video Fullscreen" aria-label="Perbesar Video">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>
                             </button>
@@ -4625,8 +4637,8 @@
     }
     function onState(e) {
         const s = e.data;
-        if (s === 1) { clearTimeout(watch); isYtPlaying = true; updateMusicPlayerUI(true); renderPublicMusicPlaylist(); }
-        else if (s === 2) { isYtPlaying = false; updateMusicPlayerUI(false); }
+        if (s === 1) { clearTimeout(watch); isYtPlaying = true; updateMusicPlayerUI(true); renderPublicMusicPlaylist(); const mk = $('yt-clean-mask'); if (mk) mk.classList.remove('is-paused'); }
+        else if (s === 2) { isYtPlaying = false; updateMusicPlayerUI(false); const mk = $('yt-clean-mask'); if (mk) mk.classList.add('is-paused'); }
         else if (s === 0) { playTrackByIndex(currentTrackIndex + 1, false); }
     }
     function onErr() {
@@ -4865,6 +4877,29 @@ window.updateRagaMediaSession = function(title, artist) {
         } catch (e) {}
     }
 };
+
+window.toggleYtFromMask = function() {
+    var btn = document.getElementById('yt-play-pause-btn');
+    if (btn) btn.click();
+};
+
+// Keep background playback alive on visibilitychange / pagehide / blur (best-effort for mobile browsers)
+function tryKeepPlayingBg() {
+    try {
+        if (window.YTE && window.YTE.active() && typeof isYtPlaying !== 'undefined' && isYtPlaying) {
+            window.YTE.resume();
+            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 120);
+            setTimeout(function() { try { window.YTE.resume(); } catch(e){} }, 400);
+        } else if (typeof audioEl !== 'undefined' && audioEl && audioEl.src && !audioEl.paused) {
+            audioEl.play().catch(function(){});
+        }
+    } catch (e) {}
+}
+document.addEventListener('visibilitychange', function() {
+    if (document.hidden) tryKeepPlayingBg();
+});
+window.addEventListener('pagehide', tryKeepPlayingBg);
+window.addEventListener('blur', tryKeepPlayingBg);
 
 // Keep MediaSession synced with the displayed song title & artist
 setInterval(function() {
