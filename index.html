@@ -643,7 +643,7 @@
                             <input type="range" id="yt-seek-bar" min="0" max="100" value="0" class="w-full accent-[#FFD600] h-1.5 bg-white/20 rounded-lg cursor-pointer">
                         </div>
 
-                        <audio id="raga-audio-player" preload="none" class="hidden"></audio>
+                        <audio id="raga-audio-player" preload="auto" playsinline webkit-playsinline class="hidden"></audio>
                         <div id="yt-hidden-audio-bridge" class="w-0 h-0 overflow-hidden opacity-0 pointer-events-none"></div>
 
                         <div class="grid grid-cols-4 gap-2">
@@ -1562,7 +1562,8 @@
                 }
             }
 
-            if (window.YTE && !trackObj.skipYt) {
+            // Mode <audio> langsung diprioritaskan agar tetap jalan saat layar mati / keluar web
+            if (window.YTE && false && !trackObj.skipYt) {
                 const vid = await YTE.resolve(trackObj);
                 if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
             }
@@ -1599,8 +1600,12 @@
                 await audioEl.play();
                 isYtPlaying = true;
                 pendingAutoPlayUnlock = false;
-                if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • ${isPreview ? 'PREVIEW 30 DETIK' : 'ORIGINAL VOCAL'}`;
+                if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • ${isPreview ? 'PREVIEW 30 DETIK' : 'AUDIO BACKGROUND'}`;
                 updateMusicPlayerUI(true);
+                if (typeof window.updateRagaMediaSession === 'function') {
+                    window.updateRagaMediaSession(trackObj.title || 'Now Playing', trackObj.artist || 'Ragaacitter Music');
+                }
+                if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
                 renderPublicMusicPlaylist();
             } catch (e) {
                 if (isAutoStart) {
@@ -3383,6 +3388,18 @@
                     if (timeDisp) timeDisp.textContent = formatSecondsLabel(audioEl.currentTime);
                 });
 
+                audioEl.addEventListener('play', () => {
+                    isYtPlaying = true;
+                    updateMusicPlayerUI(true);
+                    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+                });
+                audioEl.addEventListener('pause', () => {
+                    if (!document.hidden) {
+                        isYtPlaying = false;
+                        updateMusicPlayerUI(false);
+                        if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+                    }
+                });
                 audioEl.addEventListener('ended', () => {
                     playTrackByIndex(currentTrackIndex + 1, false);
                 });
