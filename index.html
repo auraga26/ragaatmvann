@@ -4862,17 +4862,31 @@ window.updateRagaMediaSession = function(title, artist) {
             });
             navigator.mediaSession.setActionHandler('play', function() {
                 if (window.YTE && window.YTE.active()) window.YTE.resume();
-                else if (typeof togglePlayPause === 'function') togglePlayPause();
+                else {
+                    var btn = document.getElementById('yt-play-pause-btn');
+                    if (btn && !isYtPlaying) btn.click();
+                }
             });
             navigator.mediaSession.setActionHandler('pause', function() {
                 if (window.YTE && window.YTE.active()) window.YTE.pause();
-                else if (typeof togglePlayPause === 'function') togglePlayPause();
+                else {
+                    var btn = document.getElementById('yt-play-pause-btn');
+                    if (btn && isYtPlaying) btn.click();
+                }
             });
             navigator.mediaSession.setActionHandler('previoustrack', function() {
-                if (typeof playPrevTrack === 'function') playPrevTrack();
+                if (typeof playTrackByIndex === 'function') playTrackByIndex(currentTrackIndex - 1, false);
+                else {
+                    var prevBtn = document.getElementById('yt-prev-btn');
+                    if (prevBtn) prevBtn.click();
+                }
             });
             navigator.mediaSession.setActionHandler('nexttrack', function() {
-                if (typeof playNextTrack === 'function') playNextTrack();
+                if (typeof playTrackByIndex === 'function') playTrackByIndex(currentTrackIndex + 1, false);
+                else {
+                    var nextBtn = document.getElementById('yt-next-btn');
+                    if (nextBtn) nextBtn.click();
+                }
             });
         } catch (e) {}
     }
