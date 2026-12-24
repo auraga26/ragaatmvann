@@ -1288,6 +1288,13 @@
                             </div>
                         </div>
 
+                        <div class="p-3 rounded-xl border-2 border-[#141414] bg-[#E8FFF1] space-y-2">
+                            <b class="font-mono-code text-[11px]">LAGU MP3 (TETAP JALAN SAAT LAYAR TERKUNCI)</b>
+                            <input type="text" id="mp3-title" placeholder="Judul lagu" class="neo-input w-full px-3 py-2 text-xs font-semibold bg-white">
+                            <input type="text" id="mp3-artist" placeholder="Artis" class="neo-input w-full px-3 py-2 text-xs font-semibold bg-white">
+                            <input type="text" id="mp3-url" placeholder="Link MP3 (https://... atau lagu/judul.mp3)" class="neo-input w-full px-3 py-2 text-xs font-semibold bg-white">
+                            <button type="button" id="mp3-add-btn" class="neo-btn w-full py-2.5 rounded-xl bg-[#25D366] font-mono-code font-extrabold text-xs">+ TAMBAH LAGU MP3</button>
+                        </div>
                         <form id="admin-music-search-form" class="flex flex-col sm:flex-row gap-2">
                             <input type="text" id="admin-music-search-input" required placeholder="Ketik judul lagu atau artis (cth: Phonk, Lofi, Alan Walker)..." class="neo-input flex-1 px-3.5 py-2.5 text-xs sm:text-sm font-bold">
                             <button type="submit" id="admin-music-search-btn" class="neo-btn py-2.5 px-4 rounded-xl bg-[#EF4444] text-white font-mono-code font-extrabold text-xs flex items-center justify-center gap-1.5 flex-shrink-0">
@@ -3401,7 +3408,15 @@
                     }
                 });
                 audioEl.addEventListener('ended', () => {
-                    playTrackByIndex(currentTrackIndex + 1, false);
+                    // Saat layar terkunci, lompat ke lagu MP3 berikutnya (lagu YouTube tidak bisa jalan)
+                    const list = loadMusicTracks();
+                    let next = currentTrackIndex + 1;
+                    if (document.hidden) {
+                        for (let i = 0; i < list.length; i++) {
+                            if (list[(next + i) % list.length].streamUrl) { next += i; break; }
+                        }
+                    }
+                    playTrackByIndex(next, false);
                 });
             }
 
@@ -4877,6 +4892,22 @@
 
 
 <script>
+document.getElementById('mp3-add-btn').addEventListener('click', () => {
+    const val = id => document.getElementById(id).value.trim();
+    const title = val('mp3-title'), url = val('mp3-url');
+    if (!title || !/^(https:\/\/|\/?lagu\/).+\.(mp3|m4a)(\?.*)?$/i.test(url)) {
+        showToast('Isi judul dan link .mp3 / .m4a yang benar');
+        return;
+    }
+    const tracks = loadMusicTracks();
+    tracks.unshift({ id: Date.now(), title, artist: val('mp3-artist') || 'MP3', streamUrl: url });
+    saveMusicTracks(tracks);
+    renderAdminMusicSection();
+    renderPublicMusicPlaylist();
+    ['mp3-title', 'mp3-artist', 'mp3-url'].forEach(id => { document.getElementById(id).value = ''; });
+    showToast('Lagu MP3 ditambahkan di urutan #1');
+});
+
 window.toggleYtFullscreen = function() {
     var box = document.getElementById('yt-embed-wrap');
     if (!box) return;
@@ -4960,6 +4991,77 @@ setInterval(function() {
         }
     }
 }, 2000);
+</script>
+
+<script id="raga-quick-menu">
+(() => {
+    const API = 'https://api.nexadev.my.id';
+    // Tambah fitur baru cukup satu baris di sini (hanya yang tanpa API key)
+    const MENU = [
+        { icon: '📥', name: 'Downloader', path: '/api/aio', param: 'url', hint: 'Tempel link TikTok / Instagram / YouTube...' }
+    ];
+    const sholat = document.getElementById('w-sholat');
+    if (!sholat) return;
+    const css = 'border:2px solid #141414;border-radius:12px;font-weight:800;font-size:12px;color:#141414;';
+    const box = document.createElement('div');
+    box.id = 'w-quick';
+    box.style.cssText = 'background:#fff;color:#141414;border:2.5px solid #141414;border-radius:16px;box-shadow:0 4px 0 #141414;padding:12px;margin-bottom:14px';
+    box.innerHTML = '<b style="font-size:12px">⚡ QUICK MENU</b><div id="qm-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px"></div>' +
+        '<div id="qm-panel" style="display:none;margin-top:10px"><input id="qm-input" style="' + css + 'width:100%;padding:10px;background:#fff">' +
+        '<button type="button" id="qm-go" style="' + css + 'width:100%;padding:10px;margin-top:8px;background:#FFD600">PROSES</button>' +
+        '<div id="qm-out" style="font-size:12px;margin-top:8px;word-break:break-word"></div></div>';
+    sholat.parentNode.insertBefore(box, sholat);
+    const $ = id => document.getElementById(id);
+    let active;
+    MENU.forEach(m => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.style.cssText = css + 'padding:8px 2px;background:#E8F3FF';
+        b.innerHTML = '<div style="font-size:22px">' + m.icon + '</div>' + m.name;
+        b.onclick = () => {
+            const open = active === m && $('qm-panel').style.display === 'block';
+            active = m;
+            $('qm-panel').style.display = open ? 'none' : 'block';
+            $('qm-input').placeholder = m.hint;
+            $('qm-input').value = '';
+            $('qm-out').textContent = '';
+        };
+        $('qm-grid').appendChild(b);
+    });
+    const link = (href, text) => {
+        const a = document.createElement('a');
+        a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = text;
+        a.style.cssText = css + 'display:block;padding:10px;margin-top:6px;background:#25D366;text-align:center';
+        return a;
+    };
+    // Kumpulkan semua link dari hasil JSON, apa pun susunannya
+    const collect = (v, key, out) => {
+        if (typeof v === 'string') { if (/^https?:\/\//i.test(v) && !out.has(v)) out.set(v, key); }
+        else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => collect(x, isNaN(k) ? k : key, out));
+    };
+    $('qm-go').onclick = async () => {
+        const val = $('qm-input').value.trim(), out = $('qm-out'), m = active;
+        if (!val) { out.textContent = 'Isi dulu kolomnya.'; return; }
+        const url = API + m.path + '?' + m.param + '=' + encodeURIComponent(val);
+        out.textContent = 'Memproses...';
+        $('qm-go').disabled = true;
+        const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 30000);
+        try {
+            const r = await fetch(url, { signal: ctrl.signal });
+            if (!r.ok) throw new Error('Server menjawab ' + r.status);
+            const found = new Map();
+            collect(await r.json(), 'hasil', found);
+            out.textContent = found.size ? 'Pilih hasil:' : 'Tidak ada link hasil.';
+            [...found].slice(0, 8).forEach(([href, key], i) => out.appendChild(link(href, (i + 1) + '. ' + key)));
+        } catch (e) {
+            out.textContent = 'Gagal memuat (' + e.message + '). Coba buka hasil mentahnya:';
+            out.appendChild(link(url, 'Buka di tab baru'));
+        } finally {
+            clearTimeout(timer);
+            $('qm-go').disabled = false;
+        }
+    };
+})();
 </script>
 
 </body>
