@@ -165,6 +165,7 @@
         }
         #home-widgets:empty,
         #home-widgets > div:empty,
+        #rw-top-wrap:empty,
         #rw-wrap:empty {
             display: none !important;
         }
@@ -4197,7 +4198,7 @@
         body.raga-dark #w-sholat-card,
         body.raga-dark #w-market-card,
         body.raga-dark #w-news-card,
-        body.raga-dark #rw-wrap .rw-card{background:#1E2025!important;color:#F4F3EF!important;border-color:#343842!important;box-shadow:0 4px 0 #0B0C0E!important}
+        body.raga-dark #rw-top-wrap .rw-card,#rw-wrap .rw-card{background:#1E2025!important;color:#F4F3EF!important;border-color:#343842!important;box-shadow:0 4px 0 #0B0C0E!important}
         body.raga-dark #w-sholat-card div[style*="#F4F3EF"],
         body.raga-dark #w-market-card div[style*="#F4F3EF"],
         body.raga-dark #w-news-card a[style*="#F4F3EF"]{background:#282B33!important;color:#F4F3EF!important;border-color:#3E4350!important}
@@ -4206,7 +4207,7 @@
         body.raga-dark #public-app-view h2.bg-\[\#F4F3EF\]\/90,
         body.raga-dark #public-app-view #footer-copyright{background:#1E2025!important;color:#F4F3EF!important}
         #rw-wrap{display:grid;gap:12px;margin:0}
-        #rw-wrap .rw-card{background:#fff;color:#141414;border:2.5px solid #141414;border-radius:16px;padding:12px;font-size:13px;box-shadow:0 4px 0 #141414}
+        #rw-top-wrap .rw-card,#rw-wrap .rw-card{background:#fff;color:#141414;border:2.5px solid #141414;border-radius:16px;padding:12px;font-size:13px;box-shadow:0 4px 0 #141414}
         #rw-wa{position:fixed;right:12px;bottom:148px;z-index:40;width:52px;height:52px;border-radius:99px;background:#25D366;color:#fff;border:2.5px solid #141414;display:grid;place-items:center;box-shadow:0 3px 0 #141414;text-decoration:none}
         #rw-top{position:fixed;left:12px;bottom:96px;z-index:40;display:none;${btn('#fff')}padding:8px 11px}
         #rw-toast{position:fixed;left:12px;right:12px;top:76px;z-index:45;max-width:300px;margin:0 auto;background:#fff;color:#141414;${css}padding:10px 12px;font-size:12px;box-shadow:0 4px 0 #141414;display:none}
@@ -4215,10 +4216,15 @@
     document.head.appendChild(style);
     if (localStorage.getItem('raga_dark') === '1') document.body.classList.add('raga-dark');
 
+    const secBeranda = $('sec-beranda');
+    if (secBeranda) {
+        secBeranda.insertAdjacentHTML('afterbegin', `<div id="rw-top-wrap" style="display:grid;gap:10px;margin:0">
+            <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFD600;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
+            <div id="rw-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
+        </div>`);
+    }
     const host = $('home-widgets') || $('sec-beranda');
     host.insertAdjacentHTML($('home-widgets') ? 'afterend' : 'beforeend', `<div id="rw-wrap">
-        <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFD600;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
-        <div id="rw-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
         <div id="rw-banner" class="rw-card" style="display:none;text-align:center;font-weight:800"></div>
         <div id="rw-stats" class="rw-card" style="display:none;text-align:center"></div>
         <div id="rw-gallery" class="rw-card" style="display:none"></div>
@@ -4295,7 +4301,9 @@
             a.href = cfg.popUrl || '#'; a.textContent = cfg.popBtn || 'Lihat';
             $('rw-pop').style.display = 'block';
         }
-        const anyRwVisible = ['rw-ann', 'rw-bar', 'rw-banner', 'rw-stats', 'rw-gallery', 'rw-faq']
+        const anyTopVisible = ['rw-ann', 'rw-bar'].some(id => $(id) && $(id).style.display !== 'none');
+        if ($('rw-top-wrap')) $('rw-top-wrap').style.display = anyTopVisible ? 'grid' : 'none';
+        const anyRwVisible = ['rw-banner', 'rw-stats', 'rw-gallery', 'rw-faq']
             .some(id => $(id) && $(id).style.display !== 'none');
         $('rw-wrap').style.display = anyRwVisible ? 'grid' : 'none';
         loadRecent();
