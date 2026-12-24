@@ -5011,7 +5011,13 @@ setInterval(function() {
         { id: 'twitter', name: 'X / Twitter', hint: 'https://x.com/.../status/... atau twitter.com/...', color: '#E5E7EB', match: /(x\.com|twitter\.com)/i }
     ];
 
-    // 1. Style Neo-Brutalism sesuai referensi gambar
+    const FORMATS = [
+        { id: 'mp3', label: '🎵 MP3 Audio', type: 'audio', quality: 'mp3' },
+        { id: '720p', label: '🎬 Video 720p', type: 'video', quality: '720p' },
+        { id: '1080p', label: '✨ Video 1080p', type: 'video', quality: '1080p' }
+    ];
+
+    // 1. Style Neo-Brutalism
     const st = document.createElement('style');
     st.textContent = `
         #w-quick-card {
@@ -5137,6 +5143,30 @@ setInterval(function() {
             box-shadow: 0 2px 0 #141414;
             transform: translateY(-1px);
         }
+        /* Style Pilihan Format MP3 / 720p / 1080p */
+        .dl-format-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+        .dl-fmt-btn {
+            padding: 10px 6px;
+            border-radius: 12px;
+            border: 2.5px solid #141414;
+            background: #FFFFFF;
+            color: #141414;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 11px;
+            text-align: center;
+            cursor: pointer;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+        }
+        .dl-fmt-btn.active {
+            background: #FFD600;
+            box-shadow: 0 3px 0 #141414;
+            transform: translateY(-2px);
+        }
         body.raga-dark #w-quick-card {
             background: #1E2025 !important;
             border-color: #343842 !important;
@@ -5186,7 +5216,7 @@ setInterval(function() {
     `;
     sholat.parentNode.insertBefore(quickCard, sholat);
 
-    // 3. Buat Halaman Baru khusus Downloader (#sec-downloader)
+    // 3. Halaman Khusus Downloader (#sec-downloader) dengan Pilihan MP3 / 720p / 1080p
     const dlSection = document.createElement('section');
     dlSection.id = 'sec-downloader';
     dlSection.className = 'scroll-mt-20 space-y-4 pt-1 pg-hide';
@@ -5208,7 +5238,7 @@ setInterval(function() {
                 </div>
                 <div>
                     <h2 class="font-display font-extrabold text-lg text-[#141414] leading-tight">Media Downloader</h2>
-                    <p class="text-xs font-semibold text-gray-500">TikTok, YouTube, Instagram, Pinterest, Facebook, X &amp; lainnya.</p>
+                    <p class="text-xs font-semibold text-gray-500">Pilih format MP3, Video 720p, atau 1080p.</p>
                 </div>
             </div>
 
@@ -5216,6 +5246,12 @@ setInterval(function() {
             <div class="space-y-1.5">
                 <span class="block font-mono-code font-bold text-[10px] text-gray-500">PILIH PLATFORM (ATAU DETEKSI OTOMATIS):</span>
                 <div id="dl-platform-pills" class="flex flex-wrap gap-1.5"></div>
+            </div>
+
+            <!-- Pilihan Format MP3 / 720p / 1080p -->
+            <div class="space-y-1.5">
+                <span class="block font-mono-code font-bold text-[10px] text-gray-500">PILIH FORMAT &amp; KUALITAS UNDUHAN:</span>
+                <div id="dl-format-selector" class="dl-format-grid"></div>
             </div>
 
             <div class="space-y-2.5">
@@ -5241,11 +5277,19 @@ setInterval(function() {
     if (footer) mainEl.insertBefore(dlSection, footer);
     else mainEl.appendChild(dlSection);
 
-    // 4. Render Pill Platform & Deteksi Otomatis
+    // 4. Render Pill Platform & Pilihan Format
     let activePlat = PLATFORMS[0];
+    let activeFormat = FORMATS[1]; // default: 720p
+
     const pillsWrap = document.getElementById('dl-platform-pills');
+    const formatWrap = document.getElementById('dl-format-selector');
     const urlInput = document.getElementById('dl-url-input');
     const activeBadge = document.getElementById('dl-active-badge');
+    const processBtn = document.getElementById('dl-process-btn');
+
+    function updateProcessBtnText() {
+        processBtn.innerHTML = `<span>PROSES &amp; UNDUH (${activeFormat.id.toUpperCase()})</span>`;
+    }
 
     function setActivePlatform(plat) {
         activePlat = plat;
@@ -5259,6 +5303,14 @@ setInterval(function() {
         });
     }
 
+    function setActiveFormat(fmt) {
+        activeFormat = fmt;
+        formatWrap.querySelectorAll('.dl-fmt-btn').forEach(btn => {
+            btn.classList.toggle('active', btn.dataset.fmt === fmt.id);
+        });
+        updateProcessBtnText();
+    }
+
     PLATFORMS.forEach(p => {
         const b = document.createElement('button');
         b.type = 'button';
@@ -5269,6 +5321,17 @@ setInterval(function() {
         pillsWrap.appendChild(b);
     });
     setActivePlatform(PLATFORMS[0]);
+
+    FORMATS.forEach(f => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'dl-fmt-btn';
+        b.dataset.fmt = f.id;
+        b.textContent = f.label;
+        b.onclick = () => setActiveFormat(f);
+        formatWrap.appendChild(b);
+    });
+    setActiveFormat(activeFormat);
 
     // Auto-detect platform saat user menempelkan link
     urlInput.addEventListener('input', () => {
@@ -5315,14 +5378,13 @@ setInterval(function() {
     document.getElementById('qm-open-downloader-btn').addEventListener('click', openDownloaderPage);
     document.getElementById('dl-back-home-btn').addEventListener('click', backToHomePage);
 
-    // Pastikan halaman downloader ikut tersembunyi saat user menekan tab bawah / drawer
     document.addEventListener('click', (e) => {
         if (e.target.closest('.bottom-nav-item') || e.target.closest('a.drawer-nav-link[href^="#sec-"]')) {
             dlSection.classList.add('pg-hide');
         }
     }, true);
 
-    // 6. Logika API Downloader
+    // 6. Logika API Downloader + Prioritas Format MP3 / 720p / 1080p
     const collectLinks = (v, key, out) => {
         if (typeof v === 'string') {
             if (/^https?:\/\//i.test(v) && !out.has(v)) out.set(v, key);
@@ -5342,8 +5404,7 @@ setInterval(function() {
         return a;
     };
 
-    document.getElementById('dl-process-btn').addEventListener('click', async () => {
-        const btn = document.getElementById('dl-process-btn');
+    processBtn.addEventListener('click', async () => {
         const resBox = document.getElementById('dl-result-box');
         const statusEl = document.getElementById('dl-status-text');
         const listEl = document.getElementById('dl-links-list');
@@ -5357,9 +5418,16 @@ setInterval(function() {
             return;
         }
 
-        const url = API + DOWNLOADER_PATH + '?url=' + encodeURIComponent(val);
-        statusEl.textContent = `Memproses link ${activePlat.name}...`;
-        btn.disabled = true;
+        const params = new URLSearchParams({
+            url: val,
+            format: activeFormat.id,
+            quality: activeFormat.quality,
+            type: activeFormat.type
+        });
+        const url = API + DOWNLOADER_PATH + '?' + params.toString();
+
+        statusEl.textContent = `Memproses ${activePlat.name} (${activeFormat.label})...`;
+        processBtn.disabled = true;
 
         const ctrl = new AbortController();
         const timer = setTimeout(() => ctrl.abort(), 30000);
@@ -5368,16 +5436,35 @@ setInterval(function() {
             if (!r.ok) throw new Error('Server menjawab ' + r.status);
             const found = new Map();
             collectLinks(await r.json(), 'hasil', found);
-            statusEl.textContent = found.size ? 'Berhasil! Pilih tautan unduhan:' : 'Tidak ada tautan hasil yang ditemukan.';
-            [...found].slice(0, 8).forEach(([href, key], i) => {
-                listEl.appendChild(makeDownloadBtn(href, `${i + 1}. Unduh (${key})`));
+
+            // Urutkan link agar yang paling cocok dengan format pilihan (mp3/720p/1080p) tampil paling atas
+            const entries = [...found].sort((a, b) => {
+                const keyA = (a[0] + ' ' + a[1]).toLowerCase();
+                const keyB = (b[0] + ' ' + b[1]).toLowerCase();
+                const matchA = activeFormat.id === 'mp3'
+                    ? /(mp3|audio|m4a)/i.test(keyA)
+                    : keyA.includes(activeFormat.id);
+                const matchB = activeFormat.id === 'mp3'
+                    ? /(mp3|audio|m4a)/i.test(keyB)
+                    : keyB.includes(activeFormat.id);
+                return Number(matchB) - Number(matchA);
+            });
+
+            statusEl.textContent = entries.length
+                ? `Berhasil! Format dipilih: ${activeFormat.label}`
+                : 'Tidak ada tautan hasil yang ditemukan.';
+
+            entries.slice(0, 8).forEach(([href, key], i) => {
+                const isFirstMatch = i === 0;
+                const bg = isFirstMatch ? '#FFD600' : '#25D366';
+                listEl.appendChild(makeDownloadBtn(href, `${i + 1}. Unduh ${activeFormat.id.toUpperCase()} (${key})`, bg));
             });
         } catch (e) {
             statusEl.textContent = 'Gagal memuat (' + e.message + '). Buka hasil langsung di tab baru:';
-            listEl.appendChild(makeDownloadBtn(url, 'Buka Hasil di Tab Baru', '#FFD600'));
+            listEl.appendChild(makeDownloadBtn(url, `Buka Hasil ${activeFormat.id.toUpperCase()} di Tab Baru`, '#FFD600'));
         } finally {
             clearTimeout(timer);
-            btn.disabled = false;
+            processBtn.disabled = false;
         }
     });
 })();
