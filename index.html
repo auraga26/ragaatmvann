@@ -3754,7 +3754,7 @@
 
     // ---------- PEMBELI ----------
     document.body.insertAdjacentHTML('beforeend', `
-        <button type="button" id="my-orders-btn" style="${btnCss}position:fixed;right:12px;bottom:90px;z-index:40;background:#FFD600;display:none">🧾 Pesanan Saya</button>
+        <button type="button" id="my-orders-btn" style="${btnCss}position:fixed;right:12px;bottom:90px;z-index:40;background:#FFFFFF;display:none">🧾 Pesanan Saya</button>
         <div id="my-orders-box" style="display:none;position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.65);padding:20px;overflow:auto">
             <div style="max-width:420px;margin:0 auto;background:#F4F3EF;border-radius:18px;padding:14px">
                 <div style="display:flex;justify-content:space-between;margin-bottom:10px;color:#141414"><b>STATUS PESANAN</b><button type="button" id="my-orders-close" style="${btnCss}">Tutup</button></div>
@@ -4198,7 +4198,21 @@
         body.raga-dark #w-sholat-card,
         body.raga-dark #w-market-card,
         body.raga-dark #w-news-card,
-        body.raga-dark #rw-top-wrap .rw-card,#rw-wrap .rw-card{background:#1E2025!important;color:#F4F3EF!important;border-color:#343842!important;box-shadow:0 4px 0 #0B0C0E!important}
+        body.raga-dark #rw-top-wrap .rw-card{background:#1E2025!important;color:#F4F3EF!important;border-color:#343842!important;box-shadow:0 4px 0 #0B0C0E!important}
+        #rw-wrap .rw-card,
+        #rw-banner,
+        #rw-faq,
+        #rw-stats,
+        #rw-gallery,
+        body.raga-dark #rw-wrap .rw-card,
+        body.raga-dark #rw-banner,
+        body.raga-dark #rw-faq{background:#FFFFFF!important;color:#141414!important;border:2.5px solid #141414!important;box-shadow:0 4px 0 #141414!important}
+        #rw-wrap .rw-card *,
+        #rw-banner *,
+        #rw-faq *,
+        body.raga-dark #rw-wrap .rw-card *,
+        body.raga-dark #rw-banner *,
+        body.raga-dark #rw-faq *{color:#141414!important}
         body.raga-dark #w-sholat-card div[style*="#F4F3EF"],
         body.raga-dark #w-market-card div[style*="#F4F3EF"],
         body.raga-dark #w-news-card a[style*="#F4F3EF"]{background:#282B33!important;color:#F4F3EF!important;border-color:#3E4350!important}
@@ -4219,7 +4233,7 @@
     const secBeranda = $('sec-beranda');
     if (secBeranda) {
         secBeranda.insertAdjacentHTML('afterbegin', `<div id="rw-top-wrap" style="display:grid;gap:10px;margin:0">
-            <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFD600;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
+            <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFFFFF;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
         </div>`);
     }
     const host = $('home-widgets') || $('sec-beranda');
@@ -4569,5 +4583,92 @@
     };
 })();
 </script>
+
+<style id="raga-light-fix-v5">
+  /* Paksa kartu Promo, FAQ, Stats, Gallery, Bar, dan Berita jadi putih bersih + teks hitam */
+  #rw-top-wrap,
+  #rw-wrap,
+  #home-widgets {
+    gap: 18px !important;
+  }
+  #home-widgets {
+    margin-bottom: 18px !important;
+  }
+  #w-news-card,
+  #w-news {
+    margin-bottom: 14px !important;
+  }
+  #rw-bar {
+    margin-top: 12px !important;
+    margin-bottom: 6px !important;
+  }
+  #rw-wrap .rw-card,
+  #rw-top-wrap .rw-card,
+  #rw-banner,
+  #rw-faq,
+  #rw-stats,
+  #rw-gallery,
+  #rw-ann,
+  .promo-banner,
+  .promo-box,
+  .faq-card,
+  .faq-box,
+  .faq-list,
+  .info-card,
+  .panel-dark,
+  [class*="dark-card"],
+  body.raga-dark #rw-wrap .rw-card,
+  body.raga-dark #rw-top-wrap .rw-card,
+  body.raga-dark #rw-banner,
+  body.raga-dark #rw-faq,
+  body.raga-dark #rw-stats,
+  body.raga-dark #rw-gallery,
+  body.raga-dark #rw-ann {
+    background: #FFFFFF !important;
+    background-color: #FFFFFF !important;
+    color: #141414 !important;
+    border: 2.5px solid #141414 !important;
+    box-shadow: 0 4px 0 #141414 !important;
+  }
+  #rw-wrap .rw-card *,
+  #rw-top-wrap .rw-card *,
+  #rw-banner *,
+  #rw-faq *,
+  #rw-stats *,
+  #rw-gallery *,
+  body.raga-dark #rw-wrap .rw-card *,
+  body.raga-dark #rw-top-wrap .rw-card *,
+  body.raga-dark #rw-banner *,
+  body.raga-dark #rw-faq *,
+  body.raga-dark #rw-stats *,
+  body.raga-dark #rw-gallery * {
+    color: #141414 !important;
+  }
+  #rw-faq details {
+    background: #FFFFFF !important;
+    color: #141414 !important;
+    border-top: 1.5px solid #D1D5DB !important;
+  }
+  /* Rapikan tombol mengambang agar tidak menumpuk teks FAQ atau terpotong di tepi */
+  #public-app-view {
+    padding-bottom: 128px !important;
+  }
+  #rw-top {
+    left: 12px !important;
+    bottom: 82px !important;
+    z-index: 39 !important;
+  }
+  #my-orders-btn {
+    right: 12px !important;
+    bottom: 82px !important;
+    z-index: 39 !important;
+  }
+  #rw-wa {
+    right: 12px !important;
+    bottom: 136px !important;
+    z-index: 39 !important;
+  }
+</style>
+
 </body>
 </html>
