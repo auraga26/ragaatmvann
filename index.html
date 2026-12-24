@@ -1486,6 +1486,10 @@
                     if (window.lucide) lucide.createIcons();
                 }
             }
+            const mask = document.getElementById('yt-clean-mask');
+            if (mask) {
+                mask.style.pointerEvents = isAudioMuted ? 'none' : 'auto';
+            }
         }
 
         async function resolveDirectVocalAudioStream(query) {
@@ -3213,9 +3217,16 @@
             // Music Mute / Unmute Button
             const ytMuteBtn = document.getElementById('yt-mute-btn');
             if (ytMuteBtn) {
-                ytMuteBtn.addEventListener('click', () => {
+                ytMuteBtn.addEventListener('click', (e) => {
+                    e.stopPropagation(); // Cegah bentrok dengan unlockAutoPlayOnce
                     isAudioMuted = !isAudioMuted;
-                    if (window.YTE && YTE.active()) YTE.setMuted(isAudioMuted);
+                    pendingAutoPlayUnlock = false;
+                    if (window.YTE && YTE.active()) {
+                        YTE.setMuted(isAudioMuted);
+                        if (!isAudioMuted) {
+                            YTE.resume(); // Paksa lanjut play saat di-unmute
+                        }
+                    }
                     if (audioEl) {
                         audioEl.muted = isAudioMuted;
                         if (!isAudioMuted && audioEl.paused && audioEl.src) {
@@ -4731,7 +4742,17 @@
         active: () => mode === 'yt' && !!player,
         pause: () => { userPausedManually = true; try { player.pauseVideo(); } catch (e) {} },
         resume: () => { userPausedManually = false; try { player.playVideo(); } catch (e) {} },
-        setMuted: (m) => { try { m ? player.mute() : player.unMute(); } catch (e) {} },
+        setMuted: (m) => {
+            try {
+                if (m) {
+                    player.mute();
+                } else {
+                    player.unMute();
+                    player.setVolume(100);
+                    player.playVideo();
+                }
+            } catch (e) {}
+        },
         seekPct: (p) => { try { const d = player.getDuration(); if (d > 0) player.seekTo(p / 100 * d, true); } catch (e) {} },
         unlock: () => { try { player.unMute(); player.playVideo(); } catch (e) {} },
         stop: () => { if (mode === 'yt') { try { player.pauseVideo(); } catch (e) {} } mode = 'audio'; clearInterval(poll); clearTimeout(watch); const w = $('yt-embed-wrap'); if (w) w.classList.add('hidden'); }
