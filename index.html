@@ -1621,12 +1621,9 @@
             } catch (e) {
                 if (isAutoStart) {
                     try {
-                        isAudioMuted = true;
-                        audioEl.muted = true;
-                        await audioEl.play();
-                        isYtPlaying = true;
                         pendingAutoPlayUnlock = true;
-                        if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • MUTED AUTO-PLAY`;
+                        isYtPlaying = false;
+                        if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • Ketuk PLAY untuk memutar`;
                         updateMusicPlayerUI(true);
                         renderPublicMusicPlaylist();
                         return;
@@ -3461,7 +3458,8 @@
             const musicSettings = loadMusicSettings();
             if (musicSettings.autoPlay) {
                 setTimeout(() => playTrackByIndex(0, true), 450);
-                const unlockAutoPlayOnce = () => {
+                const unlockAutoPlayOnce = (e) => {
+                    if (e && e.target && (e.target.closest('#yt-play-pause-btn') || e.target.closest('#yt-mute-btn'))) return;
                     document.removeEventListener('click', unlockAutoPlayOnce);
                     pendingAutoPlayUnlock = false;
                     isAudioMuted = false;
@@ -4726,10 +4724,10 @@
                     player = new YT.Player('yt-embed', { videoId: vid, playerVars: { playsinline: 1, controls: 0, rel: 0, modestbranding: 1, showinfo: 0, iv_load_policy: 3, disablekb: 1, fs: 0, origin: location.origin, autoplay: 1 }, events: { onReady: () => { clearTimeout(to); resolve(); }, onStateChange: onState, onError: onErr } });
                 });
             } else { try { player.stopVideo(); } catch (e) {} player.loadVideoById({ videoId: vid, startSeconds: 0 }); }
-            if (auto || isAudioMuted) { player.mute(); if (auto) { isAudioMuted = true; pendingAutoPlayUnlock = true; } updateMuteButtonUI(); }
-            else { player.unMute(); }
+            if (isAudioMuted) { player.mute(); } else { player.unMute(); player.setVolume(100); }
+            updateMuteButtonUI();
             player.playVideo();
-            setLabel(t, auto ? 'FULL • MUTED AUTO-PLAY' : 'FULL (YouTube)');
+            setLabel(t, 'FULL (YouTube)');
             startPoll();
             clearTimeout(watch);
             watch = setTimeout(() => { if (mode === 'yt' && !isYtPlaying) { setLabel(t, 'Ketuk PLAY untuk memutar'); updateMusicPlayerUI(false); } }, 3500);
