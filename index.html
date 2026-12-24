@@ -4220,11 +4220,11 @@
     if (secBeranda) {
         secBeranda.insertAdjacentHTML('afterbegin', `<div id="rw-top-wrap" style="display:grid;gap:10px;margin:0">
             <div id="rw-ann" class="rw-card" style="overflow:hidden;padding:8px 12px;background:#FFD600;display:none"><div id="rw-ann-t" style="white-space:nowrap;font-weight:800;animation:rwMarq 16s linear infinite"></div></div>
-            <div id="rw-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
         </div>`);
     }
     const host = $('home-widgets') || $('sec-beranda');
     host.insertAdjacentHTML($('home-widgets') ? 'afterend' : 'beforeend', `<div id="rw-wrap">
+        <div id="rw-bar" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"></div>
         <div id="rw-banner" class="rw-card" style="display:none;text-align:center;font-weight:800"></div>
         <div id="rw-stats" class="rw-card" style="display:none;text-align:center"></div>
         <div id="rw-gallery" class="rw-card" style="display:none"></div>
@@ -4301,9 +4301,9 @@
             a.href = cfg.popUrl || '#'; a.textContent = cfg.popBtn || 'Lihat';
             $('rw-pop').style.display = 'block';
         }
-        const anyTopVisible = ['rw-ann', 'rw-bar'].some(id => $(id) && $(id).style.display !== 'none');
+        const anyTopVisible = $('rw-ann') && $('rw-ann').style.display !== 'none';
         if ($('rw-top-wrap')) $('rw-top-wrap').style.display = anyTopVisible ? 'grid' : 'none';
-        const anyRwVisible = ['rw-banner', 'rw-stats', 'rw-gallery', 'rw-faq']
+        const anyRwVisible = ['rw-bar', 'rw-banner', 'rw-stats', 'rw-gallery', 'rw-faq']
             .some(id => $(id) && $(id).style.display !== 'none');
         $('rw-wrap').style.display = anyRwVisible ? 'grid' : 'none';
         loadRecent();
