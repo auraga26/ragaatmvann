@@ -1,29 +1,29 @@
-// Vercel Function: menerima gambar, meneruskannya ke hosting sementara, lalu mengembalikan link langsung.
-const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+// Menyimpan gambar di Vercel Blob lalu mengembalikan link langsungnya.
+import { put, list, del } from '@vercel/blob';
 
-const HOSTS = [
-    ['https://uguu.se/upload', 'files[]', {}, async r => (await r.json()).files[0].url],
-    ['https://litterbox.catbox.moe/resources/internals/api.php', 'fileToUpload', { reqtype: 'fileupload', time: '1h' }, r => r.text()],
-    ['https://catbox.moe/user/api.php', 'fileToUpload', { reqtype: 'fileupload' }, r => r.text()]
-];
+const TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
 export async function POST(request) {
     const type = request.headers.get('content-type');
     const ext = TYPES[type];
     if (!ext) return Response.json({ error: 'Format harus JPG, PNG, atau WEBP' }, { status: 415 });
 
-    const file = new Blob([await request.arrayBuffer()], { type });
-
-    for (const [url, field, extra, readLink] of HOSTS) {
+    try {
+        // Hapus foto lama (lebih dari 1 jam) supaya tidak menumpuk
         try {
-            const form = new FormData();
-            for (const [k, v] of Object.entries(extra)) form.append(k, v);
-            form.append(field, file, `gambar.${ext}`);
-            const res = await fetch(url, { method: 'POST', body: form, signal: AbortSignal.timeout(8000) });
-            if (!res.ok) continue;
-            const link = String(await readLink(res)).trim();
-            if (link.startsWith('https://')) return Response.json({ url: link });
-        } catch (e) { /* coba host berikutnya */ }
+            const { blobs } = await list({ prefix: 'rmbg/' });
+            const old = blobs.filter(b => Date.now() - new Date(b.uploadedAt) > 3600000).map(b => b.url);
+            if (old.length) await del(old);
+        } catch (e) { console.error(e); }
+
+        const blob = await put(`rmbg/gambar.${ext}`, await request.arrayBuffer(), {
+            access: 'public',
+            addRandomSuffix: true,
+            contentType: type
+        });
+        return Response.json({ url: blob.url });
+    } catch (e) {
+        console.error(e);
+        return Response.json({ error: e.message }, { status: 500 });
     }
-    return Response.json({ error: 'Semua host gagal' }, { status: 502 });
 }
