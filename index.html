@@ -6013,7 +6013,7 @@ setInterval(function() {
                             <path d="M12 15V3M7 8l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
                         </svg>
                         <span class="font-bold text-xs sm:text-sm text-[#141414]">Klik atau seret gambar ke sini</span>
-                        <span class="text-[11px] font-semibold text-gray-500">Format: JPG, PNG, WEBP (Maks. 10 MB)</span>
+                        <span class="text-[11px] font-semibold text-gray-500">Format: JPG, PNG, WEBP (Maks. 4 MB)</span>
                     </label>
                     <input id="rmbg-file-input" type="file" accept="image/*" class="hidden">
                     <div id="rmbg-file-info" class="rmbg-file-info hidden">
@@ -6127,8 +6127,8 @@ setInterval(function() {
             setStatus('err', 'File harus berupa gambar (JPG, PNG, WEBP).');
             return;
         }
-        if (file.size > 10 * 1024 * 1024) {
-            setStatus('err', 'Ukuran gambar maksimal 10 MB.');
+        if (file.size > 4 * 1024 * 1024) {
+            setStatus('err', 'Ukuran gambar maksimal 4 MB.');
             return;
         }
         selectedFile = file;
@@ -6174,38 +6174,13 @@ setInterval(function() {
         });
     }
 
-    async function postFile(url, fields) {
-        const fd = new FormData();
-        fields.forEach(f => fd.append(f[0], f[1]));
-        const r = await fetch(url, { method: 'POST', body: fd, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
-        if (!r.ok) throw new Error(String(r.status));
-        return r;
-    }
-
-    // Urutan: server sendiri (/api/upload) -> uguu -> litterbox -> catbox.
-    // tmpfiles.org dihapus karena link-nya sering membuka halaman web, bukan file gambar.
     async function uploadTempImage(file) {
-        const hosts = [
-            ['server', async () => {
-                const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
-                if (!r.ok) throw new Error(String(r.status));
-                return (await r.json()).url;
-            }],
-            ['uguu', async () => (await (await postFile('https://uguu.se/upload', [['files[]', file]])).json()).files[0].url],
-            ['litterbox', async () => (await postFile('https://litterbox.catbox.moe/resources/internals/api.php', [['reqtype', 'fileupload'], ['time', '1h'], ['fileToUpload', file]])).text()],
-            ['catbox', async () => (await postFile('https://catbox.moe/user/api.php', [['reqtype', 'fileupload'], ['fileToUpload', file]])).text()]
-        ];
-        const errors = [];
-        for (const [name, upload] of hosts) {
-            try {
-                const link = String(await upload() || '').trim();
-                if (link.startsWith('https://') && await isImageLink(link)) return link;
-                errors.push(name + ':link rusak');
-            } catch (e) {
-                errors.push(name + ':' + (e.message || 'gagal'));
-            }
-        }
-        throw new Error('Gagal membuat link gambar (' + errors.join(', ') + ').');
+        if (file.size > 4 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 4 MB.');
+        const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data.url) throw new Error('Upload gagal (' + r.status + '): ' + (data.error || 'cek Logs di Vercel'));
+        if (!await isImageLink(data.url)) throw new Error('Link sudah dibuat tapi gambar tidak bisa dibuka. Pastikan Blob store bertipe Public.');
+        return data.url;
     }
 
     function showResultImage(src) {
