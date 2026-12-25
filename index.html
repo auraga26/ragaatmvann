@@ -5865,7 +5865,7 @@ setInterval(function() {
 <script id="raga-tools-removebg">
 (() => {
     const REMOVE_BG_API = 'https://api.nexadev.my.id/tools/remove/?url=';
-    const toolsListContainer = document.querySelector('#sec-tools .space-y-2\\.5');
+    const toolsListContainer = document.querySelector('#sec-tools #open-ngl-tool-btn')?.parentElement || document.querySelector('#sec-tools .space-y-2\.5');
     const mainEl = document.querySelector('#public-app-view main');
     if (!toolsListContainer || !mainEl) return;
 
