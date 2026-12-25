@@ -5374,7 +5374,7 @@ setInterval(function() {
     });
 
     // 5. Navigasi pindah ke halaman Downloader & kembali ke Home
-    const pageIds = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader'];
+    const pageIds = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader', 'sec-tools', 'sec-ngl', 'sec-removebg'];
     function openDownloaderPage() {
         pageIds.forEach(id => {
             const el = document.getElementById(id);
@@ -5724,7 +5724,7 @@ setInterval(function() {
     }
 
     // 5. Navigasi antar halaman
-    const allPages = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader', 'sec-tools', 'sec-ngl'];
+    const allPages = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader', 'sec-tools', 'sec-ngl', 'sec-removebg'];
     function showOnlyPage(targetId) {
         allPages.forEach(id => {
             const el = document.getElementById(id);
@@ -5865,7 +5865,7 @@ setInterval(function() {
 <script id="raga-tools-removebg">
 (() => {
     const REMOVE_BG_API = 'https://api.nexadev.my.id/tools/remove/?url=';
-    const toolsListContainer = document.querySelector('#sec-tools #open-ngl-tool-btn')?.parentElement || document.querySelector('#sec-tools .space-y-2\.5');
+    const toolsListContainer = document.querySelector('#sec-tools #open-ngl-tool-btn')?.parentElement || document.querySelector('#sec-tools .space-y-2\\.5');
     const mainEl = document.querySelector('#public-app-view main');
     if (!toolsListContainer || !mainEl) return;
 
@@ -6005,7 +6005,7 @@ setInterval(function() {
                 <button type="button" id="rmbg-tab-url" class="rmbg-tab">🔗 Link Gambar</button>
             </div>
 
-            <form id="rmbg-form" class="space-y-4">
+            <form id="rmbg-form" class="space-y-4" novalidate>
                 <!-- Panel Upload -->
                 <div id="rmbg-panel-upload" class="space-y-2.5">
                     <label id="rmbg-dropzone" for="rmbg-file-input" class="rmbg-dropzone">
@@ -6121,9 +6121,90 @@ setInterval(function() {
     $('rmbg-tab-upload').addEventListener('click', () => setMode('upload'));
     $('rmbg-tab-url').addEventListener('click', () => setMode('url'));
 
+    function inferImageMime(file) {
+        if (file && file.type && file.type.startsWith('image/')) return file.type;
+        const name = (file && file.name || '').toLowerCase();
+        if (name.endsWith('.png')) return 'image/png';
+        if (name.endsWith('.webp')) return 'image/webp';
+        if (name.endsWith('.gif')) return 'image/gif';
+        if (name.endsWith('.bmp')) return 'image/bmp';
+        return 'image/jpeg';
+    }
+
+    function isLikelyImageFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith('image/')) return true;
+        return /\.(jpe?g|png|webp|gif|bmp)$/i.test(file.name || '');
+    }
+
+    function hasImageMagicBytes(bytes) {
+        if (!bytes || bytes.length < 4) return false;
+        // PNG: 89 50 4E 47
+        if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return true;
+        // JPEG: FF D8 FF
+        if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return true;
+        // GIF: 47 49 46 38
+        if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) return true;
+        // WEBP: RIFF....WEBP
+        if (bytes.length >= 12 &&
+            bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+            bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) return true;
+        // BMP: 42 4D
+        if (bytes[0] === 0x42 && bytes[1] === 0x4D) return true;
+        return false;
+    }
+
+    async function fetchWithTimeout(url, options = {}, timeoutMs = 25000) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+        try {
+            return await fetch(url, { ...options, signal: ctrl.signal });
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function fetchApiWithProxy(url, timeoutMs = 30000) {
+        let directErr = null;
+        try {
+            return await fetchWithTimeout(url, {}, timeoutMs);
+        } catch (err) {
+            directErr = err;
+        }
+        // Fallback lewat proxy Vercel (/api/unduh?inline=1&url=...) jika kena CORS atau gagal langsung
+        if (location.protocol === 'http:' || location.protocol === 'https:') {
+            try {
+                const proxyUrl = '/api/unduh?inline=1&url=' + encodeURIComponent(url);
+                const pr = await fetchWithTimeout(proxyUrl, {}, timeoutMs);
+                if (pr.status !== 404) return pr;
+            } catch (_) {}
+        }
+        throw directErr || new Error('Gagal menghubungi server API.');
+    }
+
+    function extractApiError(obj, fallback) {
+        if (!obj || typeof obj !== 'object') return fallback;
+        return obj.message || obj.error || obj.msg || (obj.data && (obj.data.message || obj.data.error)) || fallback;
+    }
+
+    function extractImageUrlFromJson(data) {
+        if (!data || typeof data !== 'object') return '';
+        const candidates = [
+            data.result,
+            data.url,
+            data.output,
+            data.image,
+            data.data && data.data.url,
+            data.data && data.data.result,
+            data.data && data.data.output,
+            data.data && data.data.image
+        ];
+        return candidates.find(v => typeof v === 'string' && (/^https?:\/\//i.test(v) || v.startsWith('data:image/'))) || '';
+    }
+
     function handleFile(file) {
         if (!file) return;
-        if (!file.type.startsWith('image/')) {
+        if (!isLikelyImageFile(file)) {
             setStatus('err', 'File harus berupa gambar (JPG, PNG, WEBP).');
             return;
         }
@@ -6147,10 +6228,13 @@ setInterval(function() {
     $('rmbg-clear-file').addEventListener('click', () => {
         selectedFile = null;
         $('rmbg-file-input').value = '';
+        if (previewUrl) { URL.revokeObjectURL(previewUrl); previewUrl = null; }
+        $('rmbg-original').removeAttribute('src');
         $('rmbg-file-info').classList.add('hidden');
         $('rmbg-dropzone').classList.remove('hidden');
         $('rmbg-before').classList.add('hidden');
         $('rmbg-after').classList.add('hidden');
+        $('rmbg-status').classList.add('hidden');
     });
 
     const dz = $('rmbg-dropzone');
@@ -6162,11 +6246,12 @@ setInterval(function() {
     }));
     dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
-    // Cek apakah sebuah link benar-benar menampilkan gambar
-    function isImageLink(url) {
+    // Cek preview gambar di browser (timeout 10 detik, no-referrer agar tidak kena blokir hotlink)
+    function isImageLink(url, timeoutMs = 10000) {
         return new Promise(resolve => {
             const img = new Image();
-            const timer = setTimeout(() => done(false), 15000);
+            img.referrerPolicy = 'no-referrer';
+            const timer = setTimeout(() => done(false), timeoutMs);
             function done(ok) { clearTimeout(timer); img.onload = img.onerror = null; resolve(ok); }
             img.onload = () => done(true);
             img.onerror = () => done(false);
@@ -6176,20 +6261,59 @@ setInterval(function() {
 
     async function uploadTempImage(file) {
         if (file.size > 4 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 4 MB.');
-        const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+        const mime = inferImageMime(file);
+        let r;
+        try {
+            r = await fetchWithTimeout('/api/upload', {
+                method: 'POST',
+                headers: { 'Content-Type': mime },
+                body: file
+            }, 25000);
+        } catch (err) {
+            throw new Error(err.name === 'AbortError'
+                ? 'Upload timeout. Coba ulangi atau gunakan koneksi lebih stabil.'
+                : 'Gagal terhubung ke /api/upload. Pastikan web dibuka lewat Vercel (bukan file lokal) atau pakai tab Link Gambar.');
+        }
         const data = await r.json().catch(() => ({}));
-        if (!r.ok || !data.url) throw new Error('Upload gagal (' + r.status + '): ' + (data.error || 'cek Logs di Vercel'));
-        if (!await isImageLink(data.url)) throw new Error('Link sudah dibuat tapi gambar tidak bisa dibuka. Pastikan Blob store bertipe Public.');
+        if (!r.ok || !data.url) {
+            throw new Error('Upload gagal (' + r.status + '): ' + (data.error || data.message || 'cek Logs / Blob store di Vercel'));
+        }
         return data.url;
     }
 
-    function showResultImage(src) {
+    function showResultImage(src, timeoutMs = 25000) {
         return new Promise((resolve, reject) => {
             const img = $('rmbg-result');
-            img.onload = resolve;
-            img.onerror = () => reject(new Error('Gambar gagal dimuat. Cek link gambar atau coba di browser Chrome.'));
+            img.referrerPolicy = 'no-referrer';
+            const timer = setTimeout(() => {
+                img.onload = img.onerror = null;
+                reject(new Error('Waktu muat gambar habis. Coba lagi atau buka di browser Chrome.'));
+            }, timeoutMs);
+            img.onload = () => {
+                clearTimeout(timer);
+                img.onload = img.onerror = null;
+                resolve();
+            };
+            img.onerror = () => {
+                clearTimeout(timer);
+                img.onload = img.onerror = null;
+                reject(new Error('Gambar gagal dimuat. Cek link gambar atau coba di browser Chrome.'));
+            };
             img.src = src;
         });
+    }
+
+    async function loadRemoteImageAsBlobUrl(imgUrl) {
+        const res = await fetchApiWithProxy(imgUrl, 25000);
+        if (!res.ok) throw new Error('Gagal mengunduh gambar hasil (' + res.status + ').');
+        const blob = await res.blob();
+        const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+        if (!blob.type.startsWith('image/') && !hasImageMagicBytes(head)) {
+            throw new Error('URL hasil tidak berisi data gambar yang valid.');
+        }
+        if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+        resultBlobUrl = URL.createObjectURL(blob);
+        return { url: resultBlobUrl, sizeText: ` Ukuran: ${(blob.size / 1024).toFixed(1)} KB.` };
     }
 
     $('rmbg-form').addEventListener('submit', async e => {
@@ -6213,52 +6337,100 @@ setInterval(function() {
                 // Otomatis masukkan link ke input Link Gambar & pindah ke tab Link Gambar
                 $('rmbg-url-input').value = targetUrl;
                 setMode('url');
+                $('rmbg-original').referrerPolicy = 'no-referrer';
                 $('rmbg-original').src = previewUrl || targetUrl;
                 $('rmbg-before').classList.remove('hidden');
                 setStatus('load', 'Link gambar berhasil dibuat! Memproses hapus background...');
             } else {
                 targetUrl = $('rmbg-url-input').value.trim();
                 if (!targetUrl) throw new Error('Masukkan link gambar terlebih dahulu.');
-                setStatus('load', 'Mengecek link gambar...');
-                if (!await isImageLink(targetUrl)) {
-                    $('rmbg-before').classList.add('hidden');
-                    throw new Error('Link ini tidak bisa dibuka sebagai gambar (mungkin sudah kedaluwarsa atau berupa halaman web). Upload ulang fotonya lewat tab Upload Gambar.');
+                if (!/^https?:\/\//i.test(targetUrl)) {
+                    throw new Error('Link gambar harus diawali https:// atau http://');
                 }
-                $('rmbg-original').src = targetUrl;
-                $('rmbg-before').classList.remove('hidden');
+                setStatus('load', 'Mengecek preview link gambar...');
+                const previewOk = await isImageLink(targetUrl, 10000);
+                if (previewOk) {
+                    $('rmbg-original').referrerPolicy = 'no-referrer';
+                    $('rmbg-original').src = targetUrl;
+                    $('rmbg-before').classList.remove('hidden');
+                } else {
+                    // Tetap lanjut kirim ke API karena banyak host memblokir hotlink browser tapi bisa diambil server API
+                    $('rmbg-before').classList.add('hidden');
+                    setStatus('load', 'Preview dilewati (host membatasi akses browser). Tetap memproses ke API...');
+                }
             }
 
             const endpoint = REMOVE_BG_API + encodeURIComponent(targetUrl);
             setStatus('load', 'Sedang menghapus background, harap tunggu...');
 
-            let src, size = '';
+            let src = '', size = '', usedDirectFallback = false;
+            const makeApiError = (msg) => { const e = new Error(msg); e.isApiError = true; return e; };
             try {
-                const res = await fetch(endpoint);
-                if (!res.ok) throw new Error('API error: ' + res.status);
+                const res = await fetchApiWithProxy(endpoint, 35000);
+                if (!res.ok) {
+                    let errDetail = 'API error: ' + res.status;
+                    const errText = await res.text().catch(() => '');
+                    try {
+                        const errJson = JSON.parse(errText);
+                        errDetail = extractApiError(errJson, errDetail);
+                    } catch (_) {}
+                    throw makeApiError(errDetail);
+                }
+
                 const ct = (res.headers.get('content-type') || '').toLowerCase();
-                if (ct.includes('application/json')) {
-                    const data = await res.json();
-                    const imgUrl = data.result || data.url || (data.data && (data.data.url || data.data.result)) || data.output;
-                    if (imgUrl && typeof imgUrl === 'string' && imgUrl.startsWith('http')) {
+                if (ct.includes('application/json') || ct.includes('text/')) {
+                    const text = await res.text();
+                    let data = null;
+                    try { data = JSON.parse(text); } catch (_) {}
+                    const imgUrl = extractImageUrlFromJson(data);
+                    if (imgUrl) {
                         src = imgUrl;
+                    } else if (data) {
+                        throw makeApiError(extractApiError(data, 'Format respons API tidak berisi gambar.'));
                     } else {
-                        throw new Error((data && (data.message || data.error)) || 'Format respons API tidak valid.');
+                        throw makeApiError('API mengembalikan halaman teks/HTML, bukan gambar. Cek status API atau link gambarnya.');
                     }
                 } else {
                     const blob = await res.blob();
+                    const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+                    if (!hasImageMagicBytes(head) && !blob.type.startsWith('image/')) {
+                        const text = await blob.text().catch(() => '');
+                        let data = null;
+                        try { data = JSON.parse(text); } catch (_) {}
+                        if (data) throw makeApiError(extractApiError(data, 'Respons API bukan gambar yang valid.'));
+                        throw makeApiError('Respons API bukan file gambar yang valid (mungkin diblokir atau link gambar tidak bisa diambil server).');
+                    }
                     if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
                     src = resultBlobUrl = URL.createObjectURL(blob);
                     size = ` Ukuran: ${(blob.size / 1024).toFixed(1)} KB.`;
                 }
             } catch (err) {
-                if (err.message.startsWith('API error') || err.message.startsWith('Format respons')) throw err;
-                src = endpoint; // fallback jika diblokir CORS
+                if (err && err.isApiError) throw err;
+                // Fallback terakhir jika fetch langsung & proxy sama-sama tidak bisa diakses (misal dibuka lokal)
+                src = endpoint;
+                usedDirectFallback = true;
             }
 
-            await showResultImage(src);
+            try {
+                await showResultImage(src);
+            } catch (imgErr) {
+                // Jika src berupa link http(s) eksternal yang kena hotlink/CORS, coba tarik lewat proxy sebagai blob
+                if (/^https?:\/\//i.test(src) && src !== endpoint) {
+                    const proxied = await loadRemoteImageAsBlobUrl(src);
+                    src = proxied.url;
+                    size = proxied.sizeText;
+                    await showResultImage(src);
+                } else {
+                    throw new Error(usedDirectFallback
+                        ? 'Gambar gagal dimuat (akses API diblokir CORS atau respons bukan gambar). Pastikan web dibuka lewat Vercel dengan /api/unduh aktif, atau cek link gambarnya.'
+                        : imgErr.message);
+                }
+            }
+
             $('rmbg-download').href = src;
+            $('rmbg-download').setAttribute('download', 'hasil-removebg.png');
             $('rmbg-after').classList.remove('hidden');
-            setStatus('ok', src === endpoint
+            setStatus('ok', usedDirectFallback
                 ? 'Selesai! Jika unduhan tidak jalan, tekan lama gambar lalu simpan.'
                 : 'Selesai! Background sudah dihapus.' + size);
         } catch (err) {
@@ -6273,5 +6445,176 @@ setInterval(function() {
 })();
 </script>
 
+<script id="raga-tetap-di-web">
+// Unduhan dari Downloader, Tools & Remove BG tetap di halaman ini (tanpa tab baru)
+document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('#sec-downloader a[href], #sec-tools a[href], #sec-removebg a[href]');
+    if (!a || !/^(https?|blob):/.test(a.href)) return;
+    e.preventDefault();
+    const d = document.createElement('a');
+    d.href = a.href.startsWith('blob:') || a.href.startsWith(location.origin) ? a.href : '/api/unduh?url=' + encodeURIComponent(a.href);
+    d.download = a.getAttribute('download') || 'unduhan';
+    document.body.append(d); d.click(); d.remove();
+}, true);
+</script>
+<script id="raga-nexa-fitur">
+const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img","f":[{"k":"nickname1","l":"Nickname 1","ph":"tiyoy"},{"k":"nickname2","l":"Nickname 2","ph":"tiyoyy"}]},{"c":"Generator","n":"Fake FF Solo","p":"/fakeff","kind":"img","f":[{"k":"usn","l":"Username","ph":"TiyoyDev"}]},{"c":"Generator","n":"WMP 1","p":"/wmp1","kind":"img","f":[{"k":"text","l":"Teks (pisah dengan |)","ph":"ngapain cemburu|kan|cuman sebatas|teman"}]},{"c":"Generator","n":"WMP 2","p":"/wmp2","kind":"img","f":[{"k":"text","l":"Teks (pisah dengan |)","ph":"ngapain cemburu|kan|cuman sebatas|teman"}]},{"c":"Generator","n":"Nokia","p":"/nokia","kind":"img","f":[{"k":"text","l":"Teks","ph":"kata-kata hari ini"},{"k":"from","l":"Dari","ph":"tiyoy"},{"k":"date","l":"Tanggal","d":"@date"},{"k":"time","l":"Jam","d":"@:"},{"k":"title","l":"Judul","ph":"tiyoy"}]},{"c":"Generator","n":"To QR","p":"/tools/toqr","kind":"img","f":[{"k":"url","l":"URL (bisa upload gambar)","t":"img","ph":"https://..."}]},{"c":"Downloader","n":"AIO Downloader","p":"/api/aio","kind":"json","f":[{"k":"url","l":"Link media","t":"link","ph":"https://vt.tiktok.com/..."}]},{"c":"Downloader","n":"CapCut","p":"/api/capcut","kind":"json","f":[{"k":"url","l":"Link CapCut","t":"link","ph":"https://www.capcut.com/tv2/..."}]},{"c":"Downloader","n":"Spotify","p":"/api/spotify","kind":"json","f":[{"k":"url","l":"Link Spotify","t":"link","ph":"https://open.spotify.com/track/..."}]},{"c":"Downloader","n":"Apple Music","p":"/api/applemusic","kind":"json","f":[{"k":"url","l":"Link Apple Music","t":"link","ph":"https://music.apple.com/..."}]},{"c":"Downloader","n":"MediaFire","p":"/api/mediafire","kind":"json","f":[{"k":"url","l":"Link MediaFire","t":"link","ph":"https://www.mediafire.com/file/..."}]},{"c":"Downloader","n":"Quran Audio","p":"/api/quranaudio/","kind":"json","x":{"mode":"full"},"f":[{"k":"surah","al":"surat","l":"Nomor surat (1-114)","ph":"1","im":"numeric"}]},{"c":"AI","n":"ChatGPT Pro","p":"/ai/chatgptpro","kind":"json","f":[{"k":"q","l":"Pertanyaan","ph":"apa itu axios"}]},{"c":"Tools","n":"Stalker FF","p":"/api/ff","kind":"json","f":[{"k":"id","l":"UID Free Fire","ph":"7606762852","im":"numeric"}]},{"c":"Tools","n":"AM Preset","p":"/api/ampreset","kind":"json","f":[{"k":"url","l":"Link TikTok preset","t":"link","ph":"https://vt.tiktok.com/..."}]},{"c":"Tools","n":"Wink HD","p":"/api/wink","kind":"json","f":[{"k":"url","l":"Gambar","t":"img"}]},{"c":"AI","n":"GPT-4","p":"/ai/gpt4","kind":"json","f":[{"k":"q","l":"Pertanyaan","ph":"apa itu php"}]},{"c":"AI","n":"Felo AI","p":"/ai/felo","kind":"json","f":[{"k":"q","l":"Pertanyaan","ph":"apa itu javascript"}]},{"c":"AI","n":"Meta Llama","p":"/ai/llama","kind":"json","f":[{"k":"q","l":"Pertanyaan","ph":"apa itu php"}]},{"c":"AI","n":"DeepSeek AI","p":"/ai/deepsek","kind":"json","f":[{"k":"text","l":"Pertanyaan","ph":"apa itu node.js"}]},{"c":"AI","n":"Character AI","p":"/ai/cai","kind":"json","f":[{"k":"q","l":"Kata kunci karakter","ph":"sukuna"}]},{"c":"AI","n":"Img to Prompt","p":"/ai/imgtopromt","kind":"json","f":[{"k":"url","l":"URL gambar","t":"img"}]},{"c":"Downloader","n":"SoundCloud","p":"/api/soundcloud/","kind":"json","f":[{"k":"url","l":"Link SoundCloud","t":"link","ph":"https://soundcloud.com/..."}]},{"c":"Downloader","n":"YouTube Audio (Cari)","p":"/api/ytplay","kind":"json","f":[{"k":"q","l":"Judul lagu","ph":"alone"}]},{"c":"Downloader","n":"YouTube Video (Cari)","p":"/api/ytvideo","kind":"json","f":[{"k":"q","l":"Judul video","ph":"cocomelon"}]},{"c":"Downloader","n":"Spotify Cari","p":"/api/spotifyplay","kind":"json","f":[{"k":"q","l":"Judul lagu","ph":"karna kamu"}]},{"c":"Downloader","n":"Spotify Playlist","p":"/api/spotifypl","kind":"json","f":[{"k":"url","l":"Link playlist Spotify","t":"link","ph":"https://open.spotify.com/playlist/..."}]},{"c":"Downloader","n":"YouTube Playlist","p":"/api/ytplaylist","kind":"json","f":[{"k":"url","l":"Link playlist YouTube","t":"link","ph":"https://youtube.com/playlist?list=..."}]},{"c":"Canvas","n":"Brat","p":"/api/canvas/brat","kind":"img","f":[{"k":"text","l":"Teks","ph":"halo"}]},{"c":"Canvas","n":"Brat Video","p":"/api/canvas/bratvid","kind":"blob","f":[{"k":"text","l":"Teks","ph":"halo"}]},{"c":"Canvas","n":"Brat Video 2","p":"/api/bratvid2","kind":"blob","f":[{"k":"text","l":"Teks","ph":"halo"}]},{"c":"Canvas","n":"Fake FF Squad","p":"/api/fakeff4/","kind":"img","f":[{"k":"nickname1","l":"Nickname 1","ph":"Satu"},{"k":"nickname2","l":"Nickname 2","ph":"Dua"},{"k":"nickname3","l":"Nickname 3","ph":"Tiga"},{"k":"nickname4","l":"Nickname 4","ph":"Empat"}]},{"c":"Canvas","n":"Fake FF Quintet","p":"/api/fakeff5/","kind":"img","f":[{"k":"nickname1","l":"Nickname 1","ph":"A"},{"k":"nickname2","l":"Nickname 2","ph":"B"},{"k":"nickname3","l":"Nickname 3","ph":"C"},{"k":"nickname4","l":"Nickname 4","ph":"D"},{"k":"nickname5","l":"Nickname 5","ph":"E"}]},{"c":"Canvas","n":"Fake FF Old","p":"/api/fakeffold","kind":"img","f":[{"k":"username","l":"Username","ph":"tiyoy"}]},{"c":"Canvas","n":"Fake ML","p":"/api/fakeml","kind":"img","f":[{"k":"username","l":"Username","ph":"tiyoy"},{"k":"avatar","l":"Avatar","t":"img","opt":1}]},{"c":"Canvas","n":"Drake Meme","p":"/drakmeme","kind":"img","f":[{"k":"text1","l":"Teks ditolak","ph":"baso"},{"k":"text2","l":"Teks disukai","ph":"mie ayam"}]},{"c":"Canvas","n":"TTP (Text to PNG)","p":"/api/ttp","kind":"img","f":[{"k":"text","l":"Teks","ph":"hallo"},{"k":"color","l":"Warna (hex)","ph":"fffff0","opt":1}]},{"c":"Canvas","n":"Smeme","p":"/smeme","kind":"img","f":[{"k":"url","l":"URL gambar","t":"img"},{"k":"top","l":"Teks atas","ph":"Halo bree"},{"k":"bottom","l":"Teks bawah","ph":"Ini smeme"}]},{"c":"Canvas","n":"Foto to ASCII","p":"/api/pngtoascli/","kind":"img","f":[{"k":"url","l":"URL foto","t":"img"}]},{"c":"Canvas","n":"MP4 to ASCII","p":"/api/toascli/","kind":"blob","f":[{"k":"url","l":"URL video MP4","ph":"https://...mp4"}]},{"c":"Canvas","n":"Music Card","p":"/api/musiccard/","kind":"blob","f":[{"k":"lagu","l":"Judul lagu","ph":"amnesia"},{"k":"artis","l":"Artis","ph":"Al-Ghazali"}]},{"c":"Anime","n":"Animasu Search","p":"/animasu","kind":"json","f":[{"k":"search","l":"Judul anime","ph":"jujutsu kaisen"}]},{"c":"Anime","n":"Animasu Detail","p":"/animasu","kind":"json","f":[{"k":"details","l":"URL detail anime","ph":"https://v1.animasu.work/anime/..."}]},{"c":"Anime","n":"Animasu Stream","p":"/animasu","kind":"json","f":[{"k":"stream","l":"URL episode","ph":"https://v1.animasu.work/..."}]},{"c":"Anime","n":"Animasu Ongoing","p":"/animasu","kind":"json","x":{"ongoing":"1"},"f":[{"k":"page","l":"Halaman","d":"1","im":"numeric"}]},{"c":"Anime","n":"Animasu Completed","p":"/animasu","kind":"json","x":{"completed":"1"},"f":[{"k":"page","l":"Halaman","d":"1","im":"numeric"}]},{"c":"Anime","n":"Animasu Populer","p":"/animasu","kind":"json","x":{"popular":"1"},"f":[{"k":"page","l":"Halaman","d":"1","im":"numeric"}]},{"c":"Anime","n":"Animasu Jadwal","p":"/animasu","kind":"json","x":{"schedule":"1"},"f":[]},{"c":"Anime","n":"Animekuindo Search","p":"/anime","kind":"json","f":[{"k":"search","l":"Judul anime","ph":"one piece"}]},{"c":"Anime","n":"Animekuindo Detail","p":"/anime","kind":"json","f":[{"k":"details","l":"URL detail anime"}]},{"c":"Anime","n":"Animekuindo Stream","p":"/anime","kind":"json","f":[{"k":"stream","l":"URL episode"}]},{"c":"Anime","n":"Animekuindo Terbaru","p":"/anime","kind":"json","x":{"recent":"1"},"f":[{"k":"page","l":"Halaman","d":"1","im":"numeric"}]},{"c":"Anime","n":"Animekuindo Tamat","p":"/anime","kind":"json","x":{"completed":"1"},"f":[{"k":"page","l":"Halaman","d":"1","im":"numeric"}]},{"c":"Anime","n":"Komiku Home","p":"/komiku/home","kind":"json","f":[{"k":"page","l":"Halaman","d":"1","im":"numeric","opt":1}]},{"c":"Anime","n":"Komiku Terbaru","p":"/komiku/latest","kind":"json","f":[{"k":"page","l":"Halaman","d":"1","im":"numeric","opt":1}]},{"c":"Anime","n":"Komiku Detail","p":"/komiku/details","kind":"json","f":[{"k":"slug","l":"Slug komik","ph":"one-piece"}]},{"c":"Anime","n":"Komiku Search","p":"/komiku/search","kind":"json","f":[{"k":"q","l":"Kata kunci","ph":"one piece"},{"k":"page","l":"Halaman","d":"1","im":"numeric","opt":1}]},{"c":"Anime","n":"Komiku Chapter","p":"/komiku/chapter","kind":"json","f":[{"k":"slug","l":"Slug chapter"}]},{"c":"Anime","n":"Komikindo Search","p":"/komik","kind":"json","f":[{"k":"q","l":"Kata kunci","ph":"nano"}]},{"c":"Random","n":"Random Anime","p":"/api/random/anime","kind":"img","f":[]},{"c":"Random","n":"Quote Bucin","p":"/api/random/quotebucin","kind":"json","f":[]},{"c":"Search","n":"MCPDL Search","p":"/api/mcpdl/","kind":"json","f":[{"k":"q","l":"Kata kunci","ph":"lucky block"}]},{"c":"Search","n":"YouTube Search","p":"/tools/ytsearch","kind":"json","f":[{"k":"q","l":"Kata kunci","ph":"karna kamu"}]},{"c":"Search","n":"Lyric Search","p":"/api/lyric","kind":"json","f":[{"k":"q","l":"Judul lagu","ph":"alone"}]},{"c":"Search","n":"Lyric Detail","p":"/api/lyric","kind":"json","f":[{"k":"q","l":"URL Genius","t":"link","ph":"https://genius.com/..."}]},{"c":"Search","n":"Lahelu Search","p":"/api/lahelu","kind":"json","f":[{"k":"query","l":"Kata kunci","ph":"sad"}]},{"c":"Search","n":"Sound Effect","p":"/api/soundeffect","kind":"json","f":[{"k":"q","l":"Kata kunci","ph":"sad"}]},{"c":"Search","n":"Sound Effect Detail","p":"/api/soundeffect/detail","kind":"json","f":[{"k":"url","l":"URL MyInstants","t":"link","ph":"https://www.myinstants.com/en/instant/..."}]},{"c":"Search","n":"Detik Search","p":"/api/detik","kind":"json","f":[{"k":"query","l":"Kata kunci","ph":"gempa"}]},{"c":"Search","n":"Stickerly Detail","p":"/api/stickerget","kind":"json","f":[{"k":"url","l":"Link Stickerly","t":"link","ph":"https://sticker.ly/s/..."}]},{"c":"Info","n":"Info Gempa BMKG","p":"/tools/infogempa/","kind":"json","f":[]},{"c":"Info","n":"Info Cuaca","p":"/api/cuaca","kind":"json","f":[{"k":"q","l":"Kota","ph":"bandung"},{"k":"index","l":"Index hari","ph":"1","im":"numeric","opt":1}]},{"c":"Info","n":"Metadata Channel WA","p":"/api/channel/","kind":"json","f":[{"k":"url","l":"Link channel WhatsApp","t":"link","ph":"https://whatsapp.com/channel/..."}]},{"c":"Info","n":"Detik News","p":"/api/detiknews","kind":"json","f":[]},{"c":"Berita","n":"FF News","p":"/berita/ffnews/","kind":"json","f":[]},{"c":"Berita","n":"Kompas News","p":"/api/kompasnews","kind":"json","f":[]},{"c":"Islami","n":"Doa Harian","p":"/api/doa","kind":"json","f":[]},{"c":"Islami","n":"Al-Quran Surah","p":"/api/quran/","kind":"json","f":[{"k":"surah","l":"Nomor surah","ph":"1","im":"numeric"},{"k":"ayat","l":"Nomor ayat","ph":"1","im":"numeric"}]},{"c":"Islami","n":"Sholat: Provinsi","p":"/jadwalsholat/provinsi","kind":"json","f":[]},{"c":"Islami","n":"Sholat: Kab/Kota","p":"/jadwalsholat/kabkota","kind":"json","f":[{"k":"provinsi","l":"Provinsi","ph":"Jawa Barat"}]},{"c":"Islami","n":"Sholat: Jadwal Bulanan","p":"/jadwalsholat/jadwal","kind":"json","f":[{"k":"provinsi","l":"Provinsi","ph":"Jawa Barat"},{"k":"kabkota","l":"Kab/Kota","ph":"Kab. Kuningan"},{"k":"bulan","l":"Bulan (1-12)","ph":"12","im":"numeric"},{"k":"tahun","l":"Tahun","ph":"2026","im":"numeric"}]},{"c":"Tools","n":"HD Gambar","p":"/tools/hd/","kind":"json","f":[{"k":"image","l":"URL gambar","t":"img"}]},{"c":"Tools","n":"Autotrace","p":"/api/autotrace/","kind":"json","f":[{"k":"url","l":"URL gambar/logo","t":"img"}]},{"c":"Tools","n":"PNG to JPG","p":"/api/pngtojpg/","kind":"img","f":[{"k":"url","l":"URL gambar PNG","t":"img"}]},{"c":"Tools","n":"MP4 to Foto Live","p":"/api/fotolive/","kind":"img","f":[{"k":"url","l":"URL video MP4","ph":"https://...mp4"}]},{"c":"Tools","n":"Upscale","p":"/api/upscale","kind":"img","f":[{"k":"url","l":"URL gambar","t":"img"}]},{"c":"Tools","n":"Upscale v1","p":"/api/upscale1","kind":"json","f":[{"k":"url","l":"URL gambar","t":"img"},{"k":"resolusi","l":"Resolusi","t":"sel","o":["2","4"]}]},{"c":"Tools","n":"Remini","p":"/api/remini","kind":"json","f":[{"k":"url","l":"URL foto","t":"img"}]},{"c":"Tools","n":"Screenshot Phone","p":"/api/ss","kind":"json","x":{"device":"phone"},"f":[{"k":"url","l":"URL website","t":"link","ph":"https://..."}]},{"c":"Tools","n":"Screenshot Tablet","p":"/api/ss","kind":"json","x":{"device":"tablet"},"f":[{"k":"url","l":"URL website","t":"link","ph":"https://..."}]},{"c":"Tools","n":"Screenshot Desktop","p":"/api/ss","kind":"json","x":{"device":"desktop"},"f":[{"k":"url","l":"URL website","t":"link","ph":"https://..."}]},{"c":"Tools","n":"Stalker ML (Publik)","p":"/api/ml","kind":"json","f":[{"k":"id","l":"User ID","ph":"134972929","im":"numeric"},{"k":"zone","l":"Zone ID","ph":"2687","im":"numeric"}]},{"c":"Tools","n":"Stalker PUBG","p":"/api/pubg","kind":"json","f":[{"k":"id","l":"ID PUBG","ph":"5119961143","im":"numeric"}]},{"c":"Tools","n":"Roblox Stalker","p":"/api/roblox","kind":"json","f":[{"k":"username","l":"Username Roblox","ph":"Linkmon99"}]},{"c":"Tools","n":"TikTok Stalker","p":"/api/tiktokstalker","kind":"json","f":[{"k":"username","l":"Username TikTok","ph":"username"}]},{"c":"Tools","n":"Instagram Stalker","p":"/api/instagramstalker","kind":"json","f":[{"k":"username","l":"Username Instagram","ph":"username"}]},{"c":"Tools","n":"Twitter Stalker","p":"/api/stalkertwiter","kind":"json","f":[{"k":"username","l":"Username Twitter","ph":"username"}]},{"c":"Tools","n":"GitHub Stalker","p":"/api/githubstalker","kind":"json","f":[{"k":"username","l":"Username GitHub","ph":"username"}]},{"c":"Tools","n":"SuperSus Stalker","p":"/api/supersusstalk","kind":"json","f":[{"k":"id","l":"Space ID","ph":"20183587","im":"numeric"}]},{"c":"Tools","n":"Cek Clan CoC","p":"/api/coc","kind":"json","f":[{"k":"name","l":"Nama clan / tag","ph":"perjuangan"}]},{"c":"Tools","n":"Chords Search","p":"/api/chords","kind":"json","f":[{"k":"q","l":"Judul lagu","ph":"amnesia"}]},{"c":"Tools","n":"Chords Detail","p":"/api/chordsdetail","kind":"json","f":[{"k":"detail","l":"URL tab Ultimate Guitar","t":"link","ph":"https://tabs.ultimate-guitar.com/..."}]},{"c":"Tools","n":"Pemain eFootball","p":"/api/efootbal","kind":"json","f":[{"k":"name","l":"Nama pemain","ph":"ronaldo"}]}];
+(function () {
+  const API = 'https://api.nexadev.my.id';
+  const host = document.querySelector('#sec-tools .neo-card');
+  if (!host) return;
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const BTN = 'neo-btn rounded-xl font-mono-code font-extrabold text-xs text-[#141414] px-3 py-2 ';
+  const INPUT = 'w-full rounded-xl border-2 border-[#141414] bg-white text-[#141414] px-3 py-2.5 text-sm';
+  const INFO = { Downloader: ['⬇️', 'Downloader Lainnya'], AI: ['🤖', 'AI'], Canvas: ['🎨', 'Canvas'], Generator: ['🪄', 'Generator'], Anime: ['📺', 'Anime & Komik'], Search: ['🔎', 'Search'], Info: ['ℹ️', 'Info'], Berita: ['📰', 'Berita'], Islami: ['🕌', 'Islami'], Random: ['🎲', 'Random'] };
+  const qmTools = document.getElementById('qm-open-tools-btn');
+  const toolsList = host.querySelector('.space-y-2\\.5');
+  const title = host.querySelector('h2');
+  const badge = document.querySelector('#sec-tools > div:first-child > span');
+  const list = el('div', 'space-y-2.5'), view = el('div', 'space-y-3');
+  let current = 0, active = toolsList;
+
+  // Tampilkan 5 item, sisanya digulir
+  function limit(box) {
+    box.style.cssText += ';position:relative;overflow-y:auto;overscroll-behavior:auto;padding:2px 4px 6px';
+    const fit = () => {
+      const fifth = box.children[4];
+      box.style.maxHeight = box.children.length > 5 && fifth.offsetHeight ? (fifth.offsetTop + fifth.offsetHeight + 8) + 'px' : '';
+    };
+    new ResizeObserver(fit).observe(box);
+    new MutationObserver(fit).observe(box, { childList: true });
+  }
+
+  function item(icon, name, sub, onClick) {
+    const b = el('button', 'tools-item-btn'); b.type = 'button'; b.style.flexShrink = '0';
+    const box = el('div', 'qm-tools-icon-box', icon), text = el('div', 'qm-dl-text');
+    text.append(el('span', 'qm-dl-name', name), el('span', 'qm-dl-sub', sub));
+    b.append(box, text, el('span', 'qm-dl-arrow', '›')); b.onclick = onClick;
+    return b;
+  }
+
+  function reset(cat) {
+    current++; view.textContent = ''; list.textContent = ''; list.scrollTop = 0;
+    const isTools = cat === 'Tools';
+    active = isTools ? toolsList : list;
+    toolsList.style.display = isTools ? '' : 'none';
+    list.style.display = isTools ? 'none' : '';
+    const name = isTools ? 'Tools' : INFO[cat][1];
+    title.textContent = 'Menu ' + name; badge.textContent = name.toUpperCase();
+    if (!isTools) FITUR.filter(t => t.c === cat).forEach(t => list.append(item(INFO[cat][0], t.n, 'Ketuk untuk membuka', () => open(t))));
+  }
+
+  function now(v) {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    if (v === '@date') return p(d.getDate()) + '/' + p(d.getMonth() + 1) + '/' + d.getFullYear();
+    return v[0] === '@' ? p(d.getHours()) + v[1] + p(d.getMinutes()) : v;
+  }
+
+  function media(out, url, type) {
+    let m;
+    if (/video|\.mp4/i.test(type + url)) m = el('video'), m.controls = true;
+    else if (/audio|\.mp3|\.m4a/i.test(type + url)) m = el('audio'), m.controls = true;
+    else if (/image|\.(jpe?g|png|webp|gif)/i.test(type + url)) m = el('img');
+    if (m) { m.src = url; m.className = 'w-full rounded-xl'; out.append(m); }
+    const a = el('a', BTN + 'bg-[#FFD600] block text-center', 'Unduh'); a.href = url; out.append(a);
+    if (url.startsWith('http')) {
+      const c = el('button', BTN + 'bg-white w-full', 'Salin link'); c.type = 'button';
+      c.onclick = () => navigator.clipboard.writeText(url).then(() => { c.textContent = 'Tersalin'; }, () => { c.textContent = url; });
+      out.append(c);
+    }
+  }
+
+  // Tampilkan semua isi JSON: link jadi media/tombol, sisanya jadi teks
+  function render(out, data, key, depth) {
+    if (data === null || data === undefined || data === '' || depth > 6 || out.childElementCount > 80) return;
+    if (Array.isArray(data)) return data.slice(0, 20).forEach(v => render(out, v, key, depth + 1));
+    if (typeof data === 'object') return Object.entries(data).forEach(([k, v]) => {
+      if (!/^(status|success|creator|author_api|code|statusCode)$/i.test(k)) render(out, v, k, depth + 1);
+    });
+    const s = String(data);
+    if (/^https?:\/\/\S+$/.test(s)) { out.append(el('p', 'text-xs font-bold text-gray-500', key)); media(out, s, ''); }
+    else out.append(el('p', 'text-sm text-[#141414] whitespace-pre-wrap break-words', (key ? key + ': ' : '') + s));
+  }
+
+  function open(t) {
+    const run = ++current;
+    active.style.display = 'none'; view.textContent = '';
+    const back = el('button', BTN + 'bg-white', '← Kembali ke daftar'); back.type = 'button';
+    back.onclick = () => { current++; view.textContent = ''; active.style.display = ''; };
+    const form = el('form', 'space-y-3'), out = el('div', 'space-y-2'), inputs = {};
+    t.f.forEach(f => {
+      const box = el('label', 'block space-y-1');
+      box.append(el('span', 'text-xs font-extrabold text-[#141414]', f.l + (f.opt ? ' (opsional)' : '')));
+      const i = el(f.o ? 'select' : 'input', INPUT);
+      (f.o || []).forEach(o => i.append(new Option(o, o)));
+      if (f.ph) i.placeholder = f.ph;
+      if (f.d) i.value = now(f.d);
+      if (f.im) i.inputMode = f.im;
+      i.required = !f.opt;
+      inputs[f.k] = i; box.append(i);
+      if (f.t === 'img') {
+        const file = el('input', 'text-xs'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
+        file.onchange = async () => {
+          const picked = file.files[0]; if (!picked) return;
+          if (picked.size > 4 * 1024 * 1024) return alert('Maksimal 4 MB');
+          i.value = ''; i.placeholder = 'Mengupload...';
+          try {
+            const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': picked.type }, body: picked });
+            const j = await r.json(); if (!j.url) throw new Error(j.error);
+            i.value = j.url;
+          } catch (e) { i.placeholder = 'Upload gagal, tempel link saja'; }
+        };
+        box.append(file);
+      }
+      form.append(box);
+    });
+    const go = el('button', BTN + 'bg-[#b6f24a] w-full', 'PROSES'); form.append(go);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const q = new URLSearchParams(t.x || {});
+      t.f.forEach(f => { const v = inputs[f.k].value.trim(); if (v) { q.set(f.k, v); if (f.al) q.set(f.al, v); } });
+      const url = API + t.p + (q.toString() ? '?' + q : '');
+      go.disabled = true; out.textContent = 'Memproses...';
+      try {
+        const r = await fetch(url).catch(() => fetch('/api/unduh?inline=1&url=' + encodeURIComponent(url)));
+        if (!r.ok) throw new Error('API error ' + r.status);
+        const type = r.headers.get('content-type') || '';
+        const isFile = /^(image|video|audio)|octet-stream/.test(type);
+        const body = isFile ? await r.blob() : await r.text();
+        if (run !== current) return;
+        out.textContent = '';
+        if (isFile) media(out, URL.createObjectURL(body), type + (t.kind === 'blob' ? ' video' : ''));
+        else { let data = body; try { data = JSON.parse(body); } catch (x) {} render(out, data, '', 0); }
+        if (!out.childElementCount) out.textContent = 'Tidak ada hasil.';
+      } catch (err) {
+        out.textContent = err.message.startsWith('API error') ? err.message : 'Tidak bisa terhubung ke API.';
+        if (t.kind !== 'json') media(out, url, t.kind === 'blob' ? 'video' : 'image');
+      } finally { go.disabled = false; }
+    };
+    view.append(back, el('h3', 'font-display font-extrabold text-lg text-[#141414]', t.n), form, out);
+  }
+
+  // Fitur Tools digabung dengan Kirim NGL & Remove Background yang sudah ada
+  FITUR.filter(t => t.c === 'Tools').forEach(t => toolsList.append(item('🛠️', t.n, 'Ketuk untuk membuka', () => open(t))));
+  [toolsList, list].forEach(box => { box.classList.add('flex', 'flex-col', 'gap-2.5'); box.classList.remove('space-y-2.5'); limit(box); });
+  host.append(list, view); list.style.display = 'none';
+
+  // Kartu kategori di Quick Menu
+  if (qmTools) {
+    const menu = el('div', 'flex flex-col gap-2.5');
+    const downloader = qmTools.previousElementSibling;
+    qmTools.parentElement.insertBefore(menu, downloader || qmTools);
+    if (downloader) menu.append(downloader);
+    menu.append(qmTools);
+    qmTools.addEventListener('click', () => reset('Tools'));
+    Object.keys(INFO).forEach(cat => {
+      const count = FITUR.filter(t => t.c === cat).length;
+      if (count) menu.append(item(INFO[cat][0], INFO[cat][1], count + ' fitur', () => { qmTools.click(); reset(cat); }));
+    });
+    [...menu.children].forEach(c => { c.style.flexShrink = '0'; c.style.marginTop = '0'; });
+    limit(menu);
+  }
+})();
+</script>
 </body>
 </html>
