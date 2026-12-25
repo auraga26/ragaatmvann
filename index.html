@@ -6162,11 +6162,26 @@ setInterval(function() {
     }));
     dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
-    // Upload file sementara dengan multi-fallback (tmpfiles.org -> litterbox -> catbox) agar tahan CORS & blokir jaringan
+    // Upload file sementara dengan multi-fallback (uguu.se -> tmpfiles.org -> litterbox -> catbox) agar tahan CORS & blokir jaringan
     async function uploadTempImage(file) {
         const errors = [];
 
-        // 1. tmpfiles.org (umumnya ramah CORS & cepat)
+        // 1. uguu.se (mengembalikan direct link gambar & ramah CORS)
+        try {
+            const fd0 = new FormData();
+            fd0.append('files[]', file);
+            const r0 = await fetch('https://uguu.se/upload.php', { method: 'POST', body: fd0 });
+            if (r0.ok) {
+                const j0 = await r0.json();
+                const u0 = j0 && j0.success && j0.files && j0.files[0] && j0.files[0].url ? String(j0.files[0].url).trim() : '';
+                if (u0.startsWith('http')) return u0;
+            }
+            errors.push('uguu:' + r0.status);
+        } catch (e) {
+            errors.push('uguu:blocked');
+        }
+
+        // 2. tmpfiles.org (direct link /dl/)
         try {
             const fd1 = new FormData();
             fd1.append('file', file);
@@ -6264,12 +6279,23 @@ setInterval(function() {
             try {
                 const res = await fetch(endpoint);
                 if (!res.ok) throw new Error('API error: ' + res.status);
-                const blob = await res.blob();
-                if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
-                src = resultBlobUrl = URL.createObjectURL(blob);
-                size = ` Ukuran: ${(blob.size / 1024).toFixed(1)} KB.`;
+                const ct = (res.headers.get('content-type') || '').toLowerCase();
+                if (ct.includes('application/json')) {
+                    const data = await res.json();
+                    const imgUrl = data.result || data.url || (data.data && (data.data.url || data.data.result)) || data.output;
+                    if (imgUrl && typeof imgUrl === 'string' && imgUrl.startsWith('http')) {
+                        src = imgUrl;
+                    } else {
+                        throw new Error((data && (data.message || data.error)) || 'Format respons API tidak valid.');
+                    }
+                } else {
+                    const blob = await res.blob();
+                    if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+                    src = resultBlobUrl = URL.createObjectURL(blob);
+                    size = ` Ukuran: ${(blob.size / 1024).toFixed(1)} KB.`;
+                }
             } catch (err) {
-                if (err.message.startsWith('API error')) throw err;
+                if (err.message.startsWith('API error') || err.message.startsWith('Format respons')) throw err;
                 src = endpoint; // fallback jika diblokir CORS
             }
 
