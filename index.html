@@ -5861,5 +5861,387 @@ setInterval(function() {
 })();
 </script>
 
+
+<script id="raga-tools-removebg">
+(() => {
+    const REMOVE_BG_API = 'https://api.nexadev.my.id/tools/remove/?url=';
+    const toolsListContainer = document.querySelector('#sec-tools .space-y-2\.5');
+    const mainEl = document.querySelector('#public-app-view main');
+    if (!toolsListContainer || !mainEl) return;
+
+    // 1. Style Neo-Brutalism serasi dengan Menu Tools & NGL
+    const st = document.createElement('style');
+    st.textContent = `
+        .qm-rmbg-icon-box {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: #FEF08A;
+            border: 2px solid #141414;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #141414;
+            flex-shrink: 0;
+        }
+        .rmbg-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+        }
+        .rmbg-tab {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 6px;
+            padding: 10px 8px;
+            border-radius: 12px;
+            border: 2.5px solid #141414;
+            background: #FFFFFF;
+            color: #141414;
+            font-family: 'JetBrains Mono', monospace;
+            font-weight: 800;
+            font-size: 11px;
+            cursor: pointer;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+        }
+        .rmbg-tab.active {
+            background: #FFD600;
+            box-shadow: 0 3px 0 #141414;
+            transform: translateY(-2px);
+        }
+        .rmbg-dropzone {
+            display: grid;
+            place-items: center;
+            gap: 6px;
+            padding: 26px 14px;
+            border: 2.5px dashed #141414;
+            border-radius: 14px;
+            background: #F4F3EF;
+            text-align: center;
+            cursor: pointer;
+            transition: background-color 0.15s ease;
+        }
+        .rmbg-dropzone:hover, .rmbg-dropzone.drag {
+            background: #FEF9C3;
+        }
+        .rmbg-file-info {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 12px;
+            background: #F4F3EF;
+            border: 2px solid #141414;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 700;
+            word-break: break-all;
+        }
+        .rmbg-checker {
+            background: repeating-conic-gradient(#d1d5db 0 25%, #ffffff 0 50%) 0 0 / 20px 20px;
+        }
+        @keyframes rmbgSpin { to { transform: rotate(360deg); } }
+        .rmbg-spin { animation: rmbgSpin 0.8s linear infinite; display: inline-block; }
+    `;
+    document.head.appendChild(st);
+
+    // 2. Tambahkan tombol "Remove Background" di dalam halaman Menu Tools
+    const rmbgToolBtn = document.createElement('button');
+    rmbgToolBtn.type = 'button';
+    rmbgToolBtn.id = 'open-rmbg-tool-btn';
+    rmbgToolBtn.className = 'tools-item-btn';
+    rmbgToolBtn.innerHTML = `
+        <div class="qm-rmbg-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+                <path d="M20 4L8.5 15.5M20 20L8.5 8.5"/>
+            </svg>
+        </div>
+        <div class="qm-dl-text">
+            <span class="qm-dl-name">Remove Background</span>
+            <span class="qm-dl-sub">Hapus latar belakang foto (Upload / Link)</span>
+        </div>
+        <span class="qm-dl-arrow">›</span>
+    `;
+    toolsListContainer.appendChild(rmbgToolBtn);
+
+    // Perbarui subjudul tombol Tools di Quick Menu
+    const toolsSub = document.querySelector('#qm-open-tools-btn .qm-dl-sub');
+    if (toolsSub) toolsSub.textContent = 'Kirim NGL, Remove BG & utilitas lainnya';
+
+    // 3. Buat Halaman Remove Background (#sec-removebg)
+    const rmbgSection = document.createElement('section');
+    rmbgSection.id = 'sec-removebg';
+    rmbgSection.className = 'scroll-mt-20 space-y-4 pt-1 pg-hide';
+    rmbgSection.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+            <button type="button" id="rmbg-back-tools-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
+                <span>←</span>
+                <span>Kembali ke Tools</span>
+            </button>
+            <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
+                REMOVE BG
+            </span>
+        </div>
+
+        <div class="neo-card p-4 sm:p-5 bg-white space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="qm-rmbg-icon-box">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/>
+                        <path d="M20 4L8.5 15.5M20 20L8.5 8.5"/>
+                    </svg>
+                </div>
+                <div>
+                    <h2 class="font-display font-extrabold text-lg text-[#141414] leading-tight">Hapus Background</h2>
+                    <p class="text-xs font-semibold text-gray-500">Upload foto atau tempel link gambar</p>
+                </div>
+            </div>
+
+            <!-- Tabs Upload vs Link -->
+            <div class="rmbg-tabs">
+                <button type="button" id="rmbg-tab-upload" class="rmbg-tab active">📁 Upload Gambar</button>
+                <button type="button" id="rmbg-tab-url" class="rmbg-tab">🔗 Link Gambar</button>
+            </div>
+
+            <form id="rmbg-form" class="space-y-4">
+                <!-- Panel Upload -->
+                <div id="rmbg-panel-upload" class="space-y-2.5">
+                    <label id="rmbg-dropzone" for="rmbg-file-input" class="rmbg-dropzone">
+                        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#141414" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M12 15V3M7 8l5-5 5 5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>
+                        </svg>
+                        <span class="font-bold text-xs sm:text-sm text-[#141414]">Klik atau seret gambar ke sini</span>
+                        <span class="text-[11px] font-semibold text-gray-500">Format: JPG, PNG, WEBP (Maks. 10 MB)</span>
+                    </label>
+                    <input id="rmbg-file-input" type="file" accept="image/*" class="hidden">
+                    <div id="rmbg-file-info" class="rmbg-file-info hidden">
+                        <span id="rmbg-file-name" class="text-[#141414]"></span>
+                        <button type="button" id="rmbg-clear-file" class="px-2.5 py-1 rounded-lg bg-[#EF4444] text-white border-2 border-[#141414] font-mono-code font-extrabold text-[10px] flex-shrink-0">Hapus</button>
+                    </div>
+                </div>
+
+                <!-- Panel Link URL -->
+                <div id="rmbg-panel-url" class="space-y-1.5 hidden">
+                    <label for="rmbg-url-input" class="block font-mono-code font-bold text-[11px] text-[#141414]">LINK GAMBAR *</label>
+                    <input id="rmbg-url-input" type="url" placeholder="https://contoh.com/foto.jpg" class="neo-input w-full px-3.5 py-3 text-xs sm:text-sm font-semibold">
+                </div>
+
+                <button type="submit" id="rmbg-submit-btn" class="neo-btn w-full py-3.5 px-4 rounded-xl bg-[#b6f24a] text-[#141414] font-mono-code font-extrabold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2">
+                    <span id="rmbg-btn-icon">✂️</span>
+                    <span id="rmbg-btn-label">HAPUS BACKGROUND</span>
+                </button>
+            </form>
+
+            <!-- Status Box -->
+            <div id="rmbg-status" class="hidden rounded-xl border-2 border-[#141414] p-3 font-mono-code font-bold text-xs break-words"></div>
+
+            <!-- Preview Grid -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <figure id="rmbg-before" class="hidden p-2.5 rounded-xl bg-[#F4F3EF] border-2 border-[#141414] space-y-2">
+                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414]">🖼️ ASLI</figcaption>
+                    <img id="rmbg-original" alt="Gambar asli" class="w-full max-h-80 object-contain rounded-lg border-2 border-[#141414] bg-white">
+                </figure>
+                <figure id="rmbg-after" class="hidden p-2.5 rounded-xl bg-[#F4F3EF] border-2 border-[#141414] space-y-2">
+                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414]">✨ HASIL</figcaption>
+                    <img id="rmbg-result" alt="Gambar tanpa background" class="w-full max-h-80 object-contain rounded-lg border-2 border-[#141414] rmbg-checker">
+                    <a id="rmbg-download" download="hasil-removebg.png" target="_blank" rel="noopener noreferrer" class="neo-btn block w-full py-2.5 px-3 rounded-xl bg-[#FFD600] text-center font-mono-code font-extrabold text-xs text-[#141414]">
+                        ⬇️ UNDUH HASIL (PNG)
+                    </a>
+                </figure>
+            </div>
+        </div>
+    `;
+
+    const footer = mainEl.querySelector('footer');
+    if (footer) mainEl.insertBefore(rmbgSection, footer);
+    else mainEl.appendChild(rmbgSection);
+
+    // 4. Navigasi antar halaman
+    const allPages = ['sec-beranda', 'sec-katalog', 'sec-testimoni', 'sec-saran', 'sec-music', 'sec-downloader', 'sec-tools', 'sec-ngl', 'sec-removebg'];
+    function showOnlyPage(targetId) {
+        allPages.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.classList.toggle('pg-hide', id !== targetId);
+        });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    rmbgToolBtn.addEventListener('click', () => showOnlyPage('sec-removebg'));
+    document.getElementById('rmbg-back-tools-btn').addEventListener('click', () => showOnlyPage('sec-tools'));
+
+    document.addEventListener('click', (e) => {
+        if (
+            e.target.closest('.bottom-nav-item') ||
+            e.target.closest('a.drawer-nav-link[href^="#sec-"]') ||
+            e.target.closest('#qm-open-downloader-btn') ||
+            e.target.closest('#qm-open-tools-btn') ||
+            e.target.closest('#open-ngl-tool-btn')
+        ) {
+            rmbgSection.classList.add('pg-hide');
+        }
+    }, true);
+
+    // 5. Logika Upload, Link & API Remove Background
+    const $ = id => document.getElementById(id);
+    let mode = 'upload';
+    let selectedFile = null;
+    let previewUrl = null;
+    let resultBlobUrl = null;
+
+    function setStatus(type, text) {
+        const box = $('rmbg-status');
+        box.classList.remove('hidden');
+        if (type === 'err') {
+            box.style.backgroundColor = '#FF7A66';
+            box.style.color = '#141414';
+            box.textContent = '⚠️ ' + text;
+        } else if (type === 'ok') {
+            box.style.backgroundColor = '#b6f24a';
+            box.style.color = '#141414';
+            box.textContent = '✅ ' + text;
+        } else {
+            box.style.backgroundColor = '#FFD600';
+            box.style.color = '#141414';
+            box.textContent = '⏳ ' + text;
+        }
+    }
+
+    function setMode(newMode) {
+        mode = newMode;
+        const isUp = mode === 'upload';
+        $('rmbg-tab-upload').classList.toggle('active', isUp);
+        $('rmbg-tab-url').classList.toggle('active', !isUp);
+        $('rmbg-panel-upload').classList.toggle('hidden', !isUp);
+        $('rmbg-panel-url').classList.toggle('hidden', isUp);
+        $('rmbg-status').classList.add('hidden');
+    }
+    $('rmbg-tab-upload').addEventListener('click', () => setMode('upload'));
+    $('rmbg-tab-url').addEventListener('click', () => setMode('url'));
+
+    function handleFile(file) {
+        if (!file) return;
+        if (!file.type.startsWith('image/')) {
+            setStatus('err', 'File harus berupa gambar (JPG, PNG, WEBP).');
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            setStatus('err', 'Ukuran gambar maksimal 10 MB.');
+            return;
+        }
+        selectedFile = file;
+        $('rmbg-file-name').textContent = `${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+        $('rmbg-file-info').classList.remove('hidden');
+        $('rmbg-dropzone').classList.add('hidden');
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        previewUrl = URL.createObjectURL(file);
+        $('rmbg-original').src = previewUrl;
+        $('rmbg-before').classList.remove('hidden');
+        $('rmbg-after').classList.add('hidden');
+        $('rmbg-status').classList.add('hidden');
+    }
+
+    $('rmbg-file-input').addEventListener('change', e => handleFile(e.target.files[0]));
+    $('rmbg-clear-file').addEventListener('click', () => {
+        selectedFile = null;
+        $('rmbg-file-input').value = '';
+        $('rmbg-file-info').classList.add('hidden');
+        $('rmbg-dropzone').classList.remove('hidden');
+        $('rmbg-before').classList.add('hidden');
+        $('rmbg-after').classList.add('hidden');
+    });
+
+    const dz = $('rmbg-dropzone');
+    ['dragenter', 'dragover'].forEach(ev => dz.addEventListener(ev, e => {
+        e.preventDefault(); dz.classList.add('drag');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dz.addEventListener(ev, e => {
+        e.preventDefault(); dz.classList.remove('drag');
+    }));
+    dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
+
+    // Upload file sementara ke Catbox agar mendapat link publik untuk API NexaDev
+    async function uploadTempImage(file) {
+        const fd = new FormData();
+        fd.append('reqtype', 'fileupload');
+        fd.append('fileToUpload', file);
+        const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
+        if (!res.ok) throw new Error('Gagal mengunggah gambar sementara (' + res.status + ').');
+        const url = (await res.text()).trim();
+        if (!url.startsWith('http')) throw new Error('Respon upload tidak valid.');
+        return url;
+    }
+
+    function showResultImage(src) {
+        return new Promise((resolve, reject) => {
+            const img = $('rmbg-result');
+            img.onload = resolve;
+            img.onerror = () => reject(new Error('Gambar gagal dimuat. Cek link gambar atau coba di browser Chrome.'));
+            img.src = src;
+        });
+    }
+
+    $('rmbg-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        const btn = $('rmbg-submit-btn');
+        const btnIcon = $('rmbg-btn-icon');
+        const btnLabel = $('rmbg-btn-label');
+
+        btn.disabled = true;
+        btnIcon.textContent = '⏳';
+        btnIcon.classList.add('rmbg-spin');
+        btnLabel.textContent = 'MEMPROSES...';
+        $('rmbg-after').classList.add('hidden');
+
+        try {
+            let targetUrl = '';
+            if (mode === 'upload') {
+                if (!selectedFile) throw new Error('Pilih atau seret gambar terlebih dahulu.');
+                setStatus('load', 'Mengunggah gambar...');
+                targetUrl = await uploadTempImage(selectedFile);
+                $('rmbg-original').src = previewUrl;
+                $('rmbg-before').classList.remove('hidden');
+            } else {
+                targetUrl = $('rmbg-url-input').value.trim();
+                if (!targetUrl) throw new Error('Masukkan link gambar terlebih dahulu.');
+                $('rmbg-original').src = targetUrl;
+                $('rmbg-before').classList.remove('hidden');
+            }
+
+            const endpoint = REMOVE_BG_API + encodeURIComponent(targetUrl);
+            setStatus('load', 'Sedang menghapus background, harap tunggu...');
+
+            let src, size = '';
+            try {
+                const res = await fetch(endpoint);
+                if (!res.ok) throw new Error('API error: ' + res.status);
+                const blob = await res.blob();
+                if (resultBlobUrl) URL.revokeObjectURL(resultBlobUrl);
+                src = resultBlobUrl = URL.createObjectURL(blob);
+                size = ` Ukuran: ${(blob.size / 1024).toFixed(1)} KB.`;
+            } catch (err) {
+                if (err.message.startsWith('API error')) throw err;
+                src = endpoint; // fallback jika diblokir CORS
+            }
+
+            await showResultImage(src);
+            $('rmbg-download').href = src;
+            $('rmbg-after').classList.remove('hidden');
+            setStatus('ok', src === endpoint
+                ? 'Selesai! Jika unduhan tidak jalan, tekan lama gambar lalu simpan.'
+                : 'Selesai! Background sudah dihapus.' + size);
+        } catch (err) {
+            setStatus('err', err.message || 'Terjadi kesalahan.');
+        } finally {
+            btn.disabled = false;
+            btnIcon.textContent = '✂️';
+            btnIcon.classList.remove('rmbg-spin');
+            btnLabel.textContent = 'HAPUS BACKGROUND';
+        }
+    });
+})();
+</script>
+
 </body>
 </html>
