@@ -6575,6 +6575,9 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       color: #F4F3EF !important;
       border-color: #4A5060 !important;
     }
+    #sec-tools .nf-grid{display:grid!important;grid-template-columns:1fr 1fr;max-height:none!important}
+    #sec-tools .nf-grid .tools-item-btn{flex-direction:column;text-align:center}#sec-tools .nf-grid .qm-dl-arrow,#sec-tools .nf-grid .qm-dl-sub{display:none}
+    #sec-tools .nf-grid{max-height:60vh!important}
     body.raga-dark #sec-tools .nf-out p { color: #E5E7EB !important; }
   `;
   document.head.appendChild(st);
@@ -6629,12 +6632,12 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   let current = 0, active = toolsList;
 
   // Tampilkan 5 item, sisanya digulir
-  function limit(box) {
+  function limit(box, max = 5) {
     box.classList.add('nf-scroll');
     box.style.cssText += ';position:relative;overflow-y:auto;overscroll-behavior:auto;padding:2px 4px 6px';
     const fit = () => {
-      const fifth = box.children[4];
-      box.style.maxHeight = box.children.length > 5 && fifth && fifth.offsetHeight
+      const fifth = box.children[max - 1];
+      box.style.maxHeight = box.children.length > max && fifth && fifth.offsetHeight
         ? (fifth.offsetTop + fifth.offsetHeight + 8) + 'px'
         : '';
     };
@@ -6661,7 +6664,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   }
 
   function reset(cat) {
-    current++; view.textContent = ''; list.textContent = ''; list.scrollTop = 0;
+    current++; view.textContent = ''; list.textContent = ''; list.scrollTop = 0; if (head) head.style.display = '';
     const isTools = cat === 'Tools';
     const meta = INFO[cat] || INFO.Tools;
     active = isTools ? toolsList : list;
@@ -6682,6 +6685,10 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
         list.append(item(th.icon, th.bg, th.color, t.n, 'Ketuk untuk membuka', () => open(t)));
       });
     }
+    // Canvas/Generator/Random tampil sebagai grid ikon; AI langsung ke chat
+    const tiles = /^(Canvas|Generator|Random)$/.test(cat);
+    list.classList.toggle('nf-grid', tiles);
+    if (cat === 'AI' && chatModels.length) open(chatModels[0]);
   }
 
   function now(v) {
@@ -6690,46 +6697,161 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     return v[0] === '@' ? p(d.getHours()) + v[1] + p(d.getMinutes()) : v;
   }
 
+  ICONS.send = svg('<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>', 18);
+  ICONS.shuffle = svg('<path d="m18 14 4 4-4 4M18 2l4 4-4 4"/><path d="M2 18h2c6 0 8-12 14-12h4M2 6h2c6 0 8 12 14 12h4"/>', 18);
+  ICONS.paste = svg('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>', 18);
+  st.textContent += `.nf-card{border:2px solid #141414;border-radius:14px;padding:10px;background:#fff;color:#141414;box-shadow:0 3px 0 #141414}
+    body.raga-dark .nf-card{background:#282B33;color:#F4F3EF}body.raga-dark .nf-card *:not(.neo-btn):not(.neo-btn *){color:inherit}
+    .nf-chat{height:46vh;overflow-y:auto;background:#F4F3EF}body.raga-dark .nf-chat{background:#17191E}`;
+  const head = headerIcon && headerIcon.parentElement;
+  const chatModels = FITUR.filter(t => t.c === 'AI' && t.f.length === 1 && /^(q|text)$/.test(t.f[0].k) && !/cai/.test(t.p));
+  const history = new Map();
+
+  const button = (icon, label, color = 'bg-white') => {
+    const b = el('button', BTN + color); b.type = 'button';
+    b.innerHTML = icon + (label ? '<span>' + label + '</span>' : '');
+    return b;
+  };
+
+  function modeOf(t) {
+    if (chatModels.includes(t)) return 'chat';
+    if (t.c === 'Random') return 'random';
+    if (t.kind !== 'json' || t.c === 'Canvas' || t.c === 'Generator') return 'studio';
+    if (t.c === 'Downloader') return 'download';
+    if (/stalk|\/api\/(ff|ml|pubg|roblox|coc)\b/.test(t.p)) return 'profile';
+    if (t.f.some(f => f.t === 'img')) return 'studio';
+    return 'search';
+  }
+
+  async function call(t, values) {
+    const q = new URLSearchParams(t.x || {});
+    t.f.forEach(f => { const v = (values[f.k] || '').trim(); if (v) { q.set(f.k, v); if (f.al) q.set(f.al, v); } });
+    const url = API + t.p + (q.toString() ? '?' + q : '');
+    let r;
+    try { r = await fetch(url).catch(() => fetch('/api/unduh?inline=1&url=' + encodeURIComponent(url))); }
+    catch (e) { throw new Error('Tidak bisa terhubung ke API.'); }
+    if (!r.ok) throw new Error('API error ' + r.status);
+    const type = r.headers.get('content-type') || '';
+    if (/^(image|video|audio)|octet-stream/.test(type)) return { type, file: URL.createObjectURL(await r.blob()) };
+    const text = await r.text();
+    try { return { data: JSON.parse(text) }; } catch (e) { return { data: text }; }
+  }
+
   function media(out, url, type) {
     let m;
     if (/video|\.mp4/i.test(type + url)) m = el('video'), m.controls = true;
     else if (/audio|\.mp3|\.m4a/i.test(type + url)) m = el('audio'), m.controls = true;
     else if (/image|\.(jpe?g|png|webp|gif)/i.test(type + url)) m = el('img');
     if (m) { m.src = url; m.className = 'w-full rounded-xl border-2 border-[#141414]'; out.append(m); }
-    const a = el('a', BTN + 'bg-[#FFD600] w-full');
-    a.href = url;
-    a.innerHTML = ICONS.downloadSm + '<span>Unduh</span>';
-    out.append(a);
+    const row = el('div', 'flex gap-2');
+    const a = el('a', BTN + 'bg-[#FFD600] flex-1'); a.href = url; a.innerHTML = ICONS.downloadSm + '<span>Unduh</span>'; row.append(a);
     if (url.startsWith('http')) {
-      const c = el('button', BTN + 'bg-white w-full'); c.type = 'button';
-      c.innerHTML = ICONS.copy + '<span>Salin link</span>';
-      c.onclick = () => navigator.clipboard.writeText(url).then(
-        () => { c.innerHTML = ICONS.check + '<span>Tersalin</span>'; },
-        () => { c.textContent = url; }
-      );
-      out.append(c);
+      const c = button(ICONS.copy, 'Salin link');
+      c.onclick = () => navigator.clipboard.writeText(url).then(() => { c.innerHTML = ICONS.check + '<span>Tersalin</span>'; }, () => { c.textContent = url; });
+      row.append(c);
     }
+    out.append(row);
   }
 
-  // Tampilkan semua isi JSON: link jadi media/tombol, sisanya jadi teks
-  function render(out, data, key, depth) {
-    if (data === null || data === undefined || data === '' || depth > 6 || out.childElementCount > 80) return;
-    if (Array.isArray(data)) return data.slice(0, 20).forEach(v => render(out, v, key, depth + 1));
-    if (typeof data === 'object') return Object.entries(data).forEach(([k, v]) => {
-      if (!/^(status|success|creator|author_api|code|statusCode)$/i.test(k)) render(out, v, k, depth + 1);
+  const SKIP = /^(status|success|creator|author_api|code|statusCode)$/i;
+  const isUrl = v => typeof v === 'string' && /^https?:\/\/\S+$/.test(v);
+
+  // Cari daftar hasil di dalam JSON
+  function findList(d, depth = 0) {
+    if (Array.isArray(d)) return d.length && typeof d[0] === 'object' ? d : null;
+    if (d && typeof d === 'object' && depth < 4) for (const v of Object.values(d)) { const r = findList(v, depth + 1); if (r) return r; }
+    return null;
+  }
+
+  function flat(d, key = '', out = [], depth = 0) {
+    if (d && typeof d === 'object') { if (depth < 5) Object.entries(d).forEach(([k, v]) => { if (!SKIP.test(k)) flat(v, isNaN(k) ? k : key, out, depth + 1); }); }
+    else if (d !== null && d !== undefined && d !== '') out.push([key, String(d)]);
+    return out;
+  }
+
+  function card(entry, profile) {
+    const c = el('div', 'nf-card space-y-2');
+    const rows = flat(entry);
+    const pic = rows.find(([k, v]) => isUrl(v) && /thumb|image|img|cover|poster|avatar|photo|foto/i.test(k + v));
+    const name = rows.find(([k, v]) => !isUrl(v) && /title|judul|name|nama|doa|username/i.test(k));
+    if (pic) { const i = el('img', profile ? 'w-20 h-20 rounded-full object-cover mx-auto border-2 border-[#141414]' : 'w-full max-h-48 object-cover rounded-lg'); i.src = pic[1]; i.alt = ''; i.onerror = () => i.remove(); c.append(i); }
+    if (name) c.append(el('p', 'font-extrabold text-sm break-words' + (profile ? ' text-center' : ''), name[1]));
+    const grid = el('div', profile ? 'grid grid-cols-2 gap-2' : 'space-y-1');
+    rows.slice(0, 40).forEach(row => {
+      if (row === pic || row === name) return;
+      const [k, v] = row;
+      if (isUrl(v)) media(c, v, '');
+      else {
+        const p = el('p', 'text-xs break-words whitespace-pre-wrap' + (profile ? ' border-2 border-[#141414] rounded-lg p-2' : ''));
+        if (k) p.append(el('b', 'block opacity-60', k));
+        p.append(v); grid.append(p);
+      }
     });
-    const s = String(data);
-    if (/^https?:\/\/\S+$/.test(s)) { out.append(el('p', 'text-xs font-bold text-gray-500', key)); media(out, s, ''); }
-    else out.append(el('p', 'text-sm text-[#141414] whitespace-pre-wrap break-words', (key ? key + ': ' : '') + s));
+    c.append(grid);
+    return c;
+  }
+
+  function show(out, res, mode) {
+    out.textContent = '';
+    if (res.file) return media(out, res.file, res.type);
+    const d = res.data, items = mode === 'profile' || mode === 'download' ? null : findList(d);
+    if (items) items.slice(0, 20).forEach(x => out.append(card(x)));
+    else if (flat(d).length) out.append(card(d, mode === 'profile'));
+    else out.textContent = 'Tidak ada hasil.';
+  }
+
+  // Ambil teks jawaban AI
+  function answer(d) {
+    const rows = flat(d);
+    const hit = rows.find(([k, v]) => /result|answer|response|message|reply|text|content/i.test(k) && !isUrl(v));
+    return hit ? hit[1] : rows.map(r => r[1]).sort((a, b) => b.length - a.length)[0] || 'Tidak ada jawaban.';
+  }
+
+  function chat(t, run) {
+    const chips = el('div', 'flex gap-2 overflow-x-auto pb-1');
+    chatModels.forEach(m => { const c = button(ICONS.bot.replace(/="21"/g, '="14"'), m.n, m === t ? 'bg-[#FFD600]' : 'bg-white'); c.style.flexShrink = '0'; c.onclick = () => open(m); chips.append(c); });
+    const log = el('div', 'nf-chat rounded-xl border-2 border-[#141414] p-3 space-y-2');
+    const bubble = (text, me) => {
+      const row = el('div', 'flex ' + (me ? 'justify-end' : 'justify-start'));
+      const b = el('div', 'max-w-[85%] rounded-2xl border-2 border-[#141414] px-3 py-2 text-sm whitespace-pre-wrap break-words text-[#141414] ' + (me ? 'bg-[#b6f24a]' : 'bg-white'), text);
+      row.append(b); log.append(row); log.scrollTop = log.scrollHeight; return b;
+    };
+    const past = history.get(t.p) || []; history.set(t.p, past);
+    bubble('Halo! Aku ' + t.n + '. Mau tanya apa?');
+    past.forEach(m => bubble(m.text, m.me));
+    const form = el('form', 'flex gap-2'), input = el('input', INPUT), send = button(ICONS.send, '', 'bg-[#b6f24a]');
+    send.type = 'submit'; send.setAttribute('aria-label', 'Kirim');
+    input.placeholder = 'Tulis pesan...'; input.required = true; form.append(input, send);
+    form.onsubmit = async e => {
+      e.preventDefault();
+      const text = input.value.trim(); if (!text || send.disabled) return;
+      input.value = ''; send.disabled = true;
+      bubble(text, true); past.push({ text, me: true });
+      const wait = bubble('Mengetik...');
+      let reply;
+      try { const res = await call(t, { [t.f[0].k]: text }); reply = answer(res.data); past.push({ text: reply }); }
+      catch (err) { reply = err.message; }
+      wait.textContent = reply; log.scrollTop = log.scrollHeight; send.disabled = false;
+    };
+    view.append(chips, log, form);
   }
 
   function open(t) {
-    const run = ++current;
-    active.style.display = 'none'; view.textContent = '';
-    const back = el('button', BTN + 'bg-white'); back.type = 'button';
-    back.innerHTML = ICONS.back + '<span>Kembali ke daftar</span>';
-    back.onclick = () => { current++; view.textContent = ''; active.style.display = ''; };
-    const form = el('form', 'space-y-3'), out = el('div', 'nf-out space-y-2'), inputs = {};
+    const run = ++current, mode = modeOf(t), theme = t.c === 'Tools' ? pickToolTheme(t) : INFO[t.c];
+    active.style.display = 'none'; if (head) head.style.display = 'none'; view.textContent = '';
+    const back = button(ICONS.back, 'Kembali ke daftar');
+    back.onclick = () => { current++; view.textContent = ''; active.style.display = ''; if (head) head.style.display = ''; };
+    const top = el('div', 'flex items-center gap-3'), icon = el('div', 'qm-tools-icon-box');
+    icon.style.background = theme.bg; icon.style.color = theme.color; icon.innerHTML = theme.icon;
+    top.append(icon, el('h3', 'font-display font-extrabold text-lg text-[#141414]', mode === 'chat' ? 'Chat AI' : t.n));
+    view.append(back, top);
+    if (mode === 'chat') return chat(t, run);
+
+    const form = el('form', 'space-y-3'), out = el('div', 'nf-out space-y-3'), inputs = {};
+    if (mode === 'studio') {
+      out.className += ' nf-card min-h-[180px] flex flex-col justify-center items-center text-center';
+      out.innerHTML = ICONS.image + '<p class="text-xs font-bold">Hasil tampil di sini</p>';
+    }
     t.f.forEach(f => {
       const box = el('label', 'block space-y-1');
       box.append(el('span', 'text-xs font-extrabold text-[#141414]', f.l + (f.opt ? ' (opsional)' : '')));
@@ -6738,10 +6860,14 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       if (f.ph) i.placeholder = f.ph;
       if (f.d) i.value = now(f.d);
       if (f.im) i.inputMode = f.im;
-      i.required = !f.opt;
-      inputs[f.k] = i; box.append(i);
+      i.required = !f.opt; inputs[f.k] = i; box.append(i);
+      if (mode === 'download' && navigator.clipboard) {
+        const paste = button(ICONS.paste, 'Tempel', 'bg-[#DBEAFE]');
+        paste.onclick = () => navigator.clipboard.readText().then(v => { i.value = v; }).catch(() => i.focus());
+        box.append(paste);
+      }
       if (f.t === 'img') {
-        const file = el('input', 'text-xs'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
+        const file = el('input', 'nf-card w-full text-xs'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
         file.onchange = async () => {
           const picked = file.files[0]; if (!picked) return;
           if (picked.size > 4 * 1024 * 1024) return alert('Maksimal 4 MB');
@@ -6756,30 +6882,19 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       }
       form.append(box);
     });
-    const go = el('button', BTN + 'bg-[#b6f24a] w-full py-3', 'PROSES'); form.append(go);
+    const LABEL = { studio: [ICONS.sparkles, 'BUAT'], download: [ICONS.downloadSm, 'AMBIL MEDIA'], profile: [ICONS.user, 'CEK PROFIL'], search: [ICONS.search, t.f.length ? 'CARI' : 'TAMPILKAN'], random: [ICONS.shuffle, 'ACAK LAGI'] }[mode];
+    const go = button(LABEL[0].replace(/="21"/g, '="18"'), LABEL[1], 'bg-[#b6f24a] w-full py-3'); go.type = 'submit';
+    form.append(go);
     form.onsubmit = async e => {
-      e.preventDefault();
-      const q = new URLSearchParams(t.x || {});
-      t.f.forEach(f => { const v = inputs[f.k].value.trim(); if (v) { q.set(f.k, v); if (f.al) q.set(f.al, v); } });
-      const url = API + t.p + (q.toString() ? '?' + q : '');
-      go.disabled = true; out.textContent = 'Memproses...';
+      e.preventDefault(); go.disabled = true; out.textContent = 'Memproses...';
       try {
-        const r = await fetch(url).catch(() => fetch('/api/unduh?inline=1&url=' + encodeURIComponent(url)));
-        if (!r.ok) throw new Error('API error ' + r.status);
-        const type = r.headers.get('content-type') || '';
-        const isFile = /^(image|video|audio)|octet-stream/.test(type);
-        const body = isFile ? await r.blob() : await r.text();
-        if (run !== current) return;
-        out.textContent = '';
-        if (isFile) media(out, URL.createObjectURL(body), type + (t.kind === 'blob' ? ' video' : ''));
-        else { let data = body; try { data = JSON.parse(body); } catch (x) {} render(out, data, '', 0); }
-        if (!out.childElementCount) out.textContent = 'Tidak ada hasil.';
-      } catch (err) {
-        out.textContent = err.message.startsWith('API error') ? err.message : 'Tidak bisa terhubung ke API.';
-        if (t.kind !== 'json') media(out, url, t.kind === 'blob' ? 'video' : 'image');
-      } finally { go.disabled = false; }
+        const res = await call(t, Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])));
+        if (run === current) show(out, res, mode);
+      } catch (err) { out.textContent = err.message; }
+      finally { go.disabled = false; }
     };
-    view.append(back, el('h3', 'font-display font-extrabold text-lg text-[#141414]', t.n), form, out);
+    if (mode === 'studio') view.append(out, form); else view.append(form, out);
+    if (!t.f.length) form.requestSubmit();
   }
 
   // Fitur Tools digabung dengan Kirim NGL & Remove Background menggunakan ikon SVG bertema
@@ -6806,8 +6921,33 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       }
     });
     [...menu.children].forEach(c => { c.style.flexShrink = '0'; c.style.marginTop = '0'; });
-    limit(menu);
+    limit(menu, 3);
   }
+})();
+</script>
+<script id="raga-ingat-posisi">
+// Tombol Kembali membawa ke posisi terakhir, bukan ke paling atas
+(function () {
+    let home = null, daftar = null;
+    const jump = y => window.scrollTo({ top: y, behavior: 'instant' });
+    document.addEventListener('click', e => {
+        if (!e.isTrusted) return;
+        const btn = e.target.closest && e.target.closest('button');
+        if (!btn) return;
+        const qmTools = document.getElementById('qm-open-tools-btn');
+        const menu = qmTools && qmTools.parentElement;
+        if (menu && menu.contains(btn)) {
+            home = { y: window.scrollY, box: menu, top: menu.scrollTop };
+        } else if (btn.id === 'tools-back-home-btn' || btn.id === 'dl-back-home-btn') {
+            const p = home;
+            if (p) setTimeout(() => { jump(p.y); p.box.scrollTop = p.top; }, 30);
+        } else if (btn.textContent.includes('Kembali ke daftar')) {
+            const p = daftar;
+            if (p) setTimeout(() => { p.box.scrollTop = p.top; jump(p.y); }, 30);
+        } else if (btn.classList.contains('tools-item-btn') && btn.closest('#sec-tools')) {
+            daftar = { y: window.scrollY, box: btn.parentElement, top: btn.parentElement.scrollTop };
+        }
+    }, true);
 })();
 </script>
 </body>
