@@ -6242,10 +6242,14 @@ setInterval(function() {
             let targetUrl = '';
             if (mode === 'upload') {
                 if (!selectedFile) throw new Error('Pilih atau seret gambar terlebih dahulu.');
-                setStatus('load', 'Mengunggah gambar...');
+                setStatus('load', 'Mengubah gambar menjadi link...');
                 targetUrl = await uploadTempImage(selectedFile);
-                $('rmbg-original').src = previewUrl;
+                // Otomatis masukkan link ke input Link Gambar & pindah ke tab Link Gambar
+                $('rmbg-url-input').value = targetUrl;
+                setMode('url');
+                $('rmbg-original').src = previewUrl || targetUrl;
                 $('rmbg-before').classList.remove('hidden');
+                setStatus('load', 'Link gambar berhasil dibuat! Memproses hapus background...');
             } else {
                 targetUrl = $('rmbg-url-input').value.trim();
                 if (!targetUrl) throw new Error('Masukkan link gambar terlebih dahulu.');
