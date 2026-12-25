@@ -6120,6 +6120,22 @@ setInterval(function() {
     $('rmbg-tab-upload').addEventListener('click', () => setMode('upload'));
     $('rmbg-tab-url').addEventListener('click', () => setMode('url'));
 
+    // Fungsi global switchMode() yang sudah diperbaiki (mendukung ID lama & ID rmbg)
+    window.switchMode = function(newMode) {
+        const isLink = newMode === 'link' || newMode === 'url';
+        if (typeof setMode === 'function') {
+            setMode(isLink ? 'url' : 'upload');
+        }
+        const linkSection = document.getElementById('modeLink');
+        const uploadSection = document.getElementById('modeUpload');
+        const btnLink = document.getElementById('btnModeLink');
+        const btnUpload = document.getElementById('btnModeUpload');
+        if (linkSection) linkSection.style.display = isLink ? 'block' : 'none';
+        if (uploadSection) uploadSection.style.display = isLink ? 'none' : 'block';
+        if (btnLink) btnLink.classList.toggle('active', isLink);
+        if (btnUpload) btnUpload.classList.toggle('active', !isLink);
+    };
+
     function handleFile(file) {
         if (!file) return;
         if (!file.type.startsWith('image/')) {
@@ -6241,12 +6257,9 @@ setInterval(function() {
             let targetUrl = '';
             if (mode === 'upload') {
                 if (!selectedFile) throw new Error('Pilih atau seret gambar terlebih dahulu.');
-                setStatus('load', 'Mengubah gambar menjadi link...');
+                setStatus('load', 'Mengunggah gambar...');
                 targetUrl = await uploadTempImage(selectedFile);
-                // Masukkan link hasil upload ke kolom Link Gambar & pindah ke tab Link Gambar
-                $('rmbg-url-input').value = targetUrl;
-                switchMode('url');
-                $('rmbg-original').src = targetUrl;
+                $('rmbg-original').src = previewUrl;
                 $('rmbg-before').classList.remove('hidden');
             } else {
                 targetUrl = $('rmbg-url-input').value.trim();
