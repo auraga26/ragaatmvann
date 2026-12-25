@@ -5030,10 +5030,16 @@ setInterval(function() {
         { id: 'twitter', name: 'X / Twitter', hint: 'https://x.com/.../status/... atau twitter.com/...', color: '#E5E7EB', match: /(x\.com|twitter\.com)/i }
     ];
 
+    const ICON_FMT = {
+        mp3: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>',
+        '720p': '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/></svg>',
+        '1080p': '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>'
+    };
+
     const FORMATS = [
-        { id: 'mp3', label: '🎵 MP3 Audio', type: 'audio', quality: 'mp3' },
-        { id: '720p', label: '🎬 Video 720p', type: 'video', quality: '720p' },
-        { id: '1080p', label: '✨ Video 1080p', type: 'video', quality: '1080p' }
+        { id: 'mp3', label: 'MP3 Audio', type: 'audio', quality: 'mp3' },
+        { id: '720p', label: 'Video 720p', type: 'video', quality: '720p' },
+        { id: '1080p', label: 'Video 1080p', type: 'video', quality: '1080p' }
     ];
 
     // 1. Style Neo-Brutalism
@@ -5140,9 +5146,10 @@ setInterval(function() {
             margin-top: 2px;
         }
         .qm-dl-arrow {
-            font-family: 'JetBrains Mono', monospace;
-            font-weight: 800;
-            font-size: 18px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
             color: #141414;
         }
         .dl-plat-pill {
@@ -5169,6 +5176,10 @@ setInterval(function() {
             gap: 8px;
         }
         .dl-fmt-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 5px;
             padding: 10px 6px;
             border-radius: 12px;
             border: 2.5px solid #141414;
@@ -5230,7 +5241,7 @@ setInterval(function() {
                 <span class="qm-dl-name">Downloader</span>
                 <span class="qm-dl-sub">TikTok, YT, IG, Pin, FB &amp; X</span>
             </div>
-            <span class="qm-dl-arrow">›</span>
+            <span class="qm-dl-arrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
         </button>
     `;
     sholat.parentNode.insertBefore(quickCard, sholat);
@@ -5242,7 +5253,7 @@ setInterval(function() {
     dlSection.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <button type="button" id="dl-back-home-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
-                <span>←</span>
+                <span class="inline-flex items-center" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
                 <span>Kembali</span>
             </button>
             <span id="dl-active-badge" class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
@@ -5346,7 +5357,7 @@ setInterval(function() {
         b.type = 'button';
         b.className = 'dl-fmt-btn';
         b.dataset.fmt = f.id;
-        b.textContent = f.label;
+        b.innerHTML = `${ICON_FMT[f.id]}<span>${f.label}</span>`;
         b.onclick = () => setActiveFormat(f);
         formatWrap.appendChild(b);
     });
@@ -5577,7 +5588,7 @@ setInterval(function() {
             color: #C9CDD6 !important;
         }
         @keyframes nglSpin { to { transform: rotate(360deg); } }
-        .ngl-spin { animation: nglSpin .7s linear infinite; display: inline-block; }
+        .ngl-spin { animation: nglSpin .7s linear infinite; display: inline-flex; }
     `;
     document.head.appendChild(st);
 
@@ -5593,7 +5604,7 @@ setInterval(function() {
             <span class="qm-dl-name">Tools</span>
             <span class="qm-dl-sub">Kirim NGL &amp; utilitas lainnya</span>
         </div>
-        <span class="qm-dl-arrow">›</span>
+        <span class="qm-dl-arrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
     `;
     qmDlBtn.insertAdjacentElement('afterend', toolsBtn);
 
@@ -5604,7 +5615,7 @@ setInterval(function() {
     toolsSection.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <button type="button" id="tools-back-home-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
-                <span>←</span>
+                <span class="inline-flex items-center" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
                 <span>Kembali</span>
             </button>
             <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
@@ -5632,7 +5643,7 @@ setInterval(function() {
                         <span class="qm-dl-name">Kirim NGL</span>
                         <span class="qm-dl-sub">Kirim pesan anonim ke link ngl.link</span>
                     </div>
-                    <span class="qm-dl-arrow">›</span>
+                    <span class="qm-dl-arrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
                 </button>
             </div>
         </div>
@@ -5645,7 +5656,7 @@ setInterval(function() {
     nglSection.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <button type="button" id="ngl-back-tools-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
-                <span>←</span>
+                <span class="inline-flex items-center" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
                 <span>Kembali ke Tools</span>
             </button>
             <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
@@ -5698,7 +5709,7 @@ setInterval(function() {
                 <!-- SUBMIT -->
                 <button type="submit" id="ngl-submit-btn"
                     class="neo-btn w-full py-3.5 px-4 rounded-xl bg-[#FF4D6D] text-white font-mono-code font-extrabold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2">
-                    <span id="ngl-submit-icon">🚀</span>
+                    <span id="ngl-submit-icon" class="inline-flex items-center" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg></span>
                     <span id="ngl-submit-label">KIRIM PESAN NGL</span>
                 </button>
             </form>
@@ -5787,15 +5798,22 @@ setInterval(function() {
         jumlahInput.value = clampJumlah(jumlahInput.value);
     });
 
+    const NGL_ICONS = {
+        send: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>',
+        spin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+        ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+        err: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg>'
+    };
+
     function setLoading(on) {
         submitBtn.disabled = on;
         submitBtn.style.opacity = on ? '0.75' : '1';
         if (on) {
-            submitIcon.textContent = '⏳';
+            submitIcon.innerHTML = NGL_ICONS.spin;
             submitIcon.classList.add('ngl-spin');
             submitLabel.textContent = 'MENGIRIM...';
         } else {
-            submitIcon.textContent = '🚀';
+            submitIcon.innerHTML = NGL_ICONS.send;
             submitIcon.classList.remove('ngl-spin');
             submitLabel.textContent = 'KIRIM PESAN NGL';
         }
@@ -5803,9 +5821,15 @@ setInterval(function() {
 
     function showStatus(ok, text) {
         statusCard.classList.remove('hidden');
+        statusCard.style.display = 'flex';
+        statusCard.style.alignItems = 'center';
+        statusCard.style.gap = '8px';
         statusCard.style.backgroundColor = ok ? '#C6FF3D' : '#FF4D6D';
         statusCard.style.color = ok ? '#141414' : '#FFFFFF';
-        statusCard.textContent = (ok ? '✅ ' : '❌ ') + text;
+        statusCard.innerHTML = ok ? NGL_ICONS.ok : NGL_ICONS.err;
+        const msg = document.createElement('span');
+        msg.textContent = text;
+        statusCard.appendChild(msg);
     }
 
     function validate(url, pesan, jumlah) {
@@ -5942,7 +5966,7 @@ setInterval(function() {
             background: repeating-conic-gradient(#d1d5db 0 25%, #ffffff 0 50%) 0 0 / 20px 20px;
         }
         @keyframes rmbgSpin { to { transform: rotate(360deg); } }
-        .rmbg-spin { animation: rmbgSpin 0.8s linear infinite; display: inline-block; }
+        .rmbg-spin { animation: rmbgSpin 0.8s linear infinite; display: inline-flex; }
     `;
     document.head.appendChild(st);
 
@@ -5962,7 +5986,7 @@ setInterval(function() {
             <span class="qm-dl-name">Remove Background</span>
             <span class="qm-dl-sub">Hapus latar belakang foto (Upload / Link)</span>
         </div>
-        <span class="qm-dl-arrow">›</span>
+        <span class="qm-dl-arrow" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></span>
     `;
     toolsListContainer.appendChild(rmbgToolBtn);
 
@@ -5977,7 +6001,7 @@ setInterval(function() {
     rmbgSection.innerHTML = `
         <div class="flex items-center justify-between gap-2">
             <button type="button" id="rmbg-back-tools-btn" class="neo-btn px-3.5 py-2 rounded-xl bg-white text-[#141414] font-mono-code font-extrabold text-xs flex items-center gap-1.5">
-                <span>←</span>
+                <span class="inline-flex items-center" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
                 <span>Kembali ke Tools</span>
             </button>
             <span class="px-3 py-1.5 rounded-xl bg-[#FFD600] border-2 border-[#141414] font-mono-code font-extrabold text-[11px] text-[#141414]">
@@ -6001,8 +6025,8 @@ setInterval(function() {
 
             <!-- Tabs Upload vs Link -->
             <div class="rmbg-tabs">
-                <button type="button" id="rmbg-tab-upload" class="rmbg-tab active">📁 Upload Gambar</button>
-                <button type="button" id="rmbg-tab-url" class="rmbg-tab">🔗 Link Gambar</button>
+                <button type="button" id="rmbg-tab-upload" class="rmbg-tab active"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg><span>Upload Gambar</span></button>
+                <button type="button" id="rmbg-tab-url" class="rmbg-tab"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg><span>Link Gambar</span></button>
             </div>
 
             <form id="rmbg-form" class="space-y-4" novalidate>
@@ -6029,7 +6053,7 @@ setInterval(function() {
                 </div>
 
                 <button type="submit" id="rmbg-submit-btn" class="neo-btn w-full py-3.5 px-4 rounded-xl bg-[#b6f24a] text-[#141414] font-mono-code font-extrabold text-xs sm:text-sm tracking-wider flex items-center justify-center gap-2">
-                    <span id="rmbg-btn-icon">✂️</span>
+                    <span id="rmbg-btn-icon" class="inline-flex items-center" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.5 15.5M20 20L8.5 8.5"/></svg></span>
                     <span id="rmbg-btn-label">HAPUS BACKGROUND</span>
                 </button>
             </form>
@@ -6040,14 +6064,14 @@ setInterval(function() {
             <!-- Preview Grid -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <figure id="rmbg-before" class="hidden p-2.5 rounded-xl bg-[#F4F3EF] border-2 border-[#141414] space-y-2">
-                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414]">🖼️ ASLI</figcaption>
+                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414] flex items-center gap-1.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></svg><span>ASLI</span></figcaption>
                     <img id="rmbg-original" alt="Gambar asli" class="w-full max-h-80 object-contain rounded-lg border-2 border-[#141414] bg-white">
                 </figure>
                 <figure id="rmbg-after" class="hidden p-2.5 rounded-xl bg-[#F4F3EF] border-2 border-[#141414] space-y-2">
-                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414]">✨ HASIL</figcaption>
+                    <figcaption class="font-mono-code font-extrabold text-[11px] text-[#141414] flex items-center gap-1.5"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg><span>HASIL</span></figcaption>
                     <img id="rmbg-result" alt="Gambar tanpa background" class="w-full max-h-80 object-contain rounded-lg border-2 border-[#141414] rmbg-checker">
-                    <a id="rmbg-download" download="hasil-removebg.png" target="_blank" rel="noopener noreferrer" class="neo-btn block w-full py-2.5 px-3 rounded-xl bg-[#FFD600] text-center font-mono-code font-extrabold text-xs text-[#141414]">
-                        ⬇️ UNDUH HASIL (PNG)
+                    <a id="rmbg-download" download="hasil-removebg.png" target="_blank" rel="noopener noreferrer" class="neo-btn flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-xl bg-[#FFD600] text-center font-mono-code font-extrabold text-xs text-[#141414]">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span>UNDUH HASIL (PNG)</span>
                     </a>
                 </figure>
             </div>
@@ -6090,22 +6114,33 @@ setInterval(function() {
     let previewUrl = null;
     let resultBlobUrl = null;
 
+    const RMBG_ICONS = {
+        scissors: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.5 15.5M20 20L8.5 8.5"/></svg>',
+        spin: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>',
+        ok: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>',
+        warn: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>'
+    };
+
     function setStatus(type, text) {
         const box = $('rmbg-status');
         box.classList.remove('hidden');
+        box.style.display = 'flex';
+        box.style.alignItems = 'center';
+        box.style.gap = '8px';
+        box.style.color = '#141414';
         if (type === 'err') {
             box.style.backgroundColor = '#FF7A66';
-            box.style.color = '#141414';
-            box.textContent = '⚠️ ' + text;
+            box.innerHTML = RMBG_ICONS.warn;
         } else if (type === 'ok') {
             box.style.backgroundColor = '#b6f24a';
-            box.style.color = '#141414';
-            box.textContent = '✅ ' + text;
+            box.innerHTML = RMBG_ICONS.ok;
         } else {
             box.style.backgroundColor = '#FFD600';
-            box.style.color = '#141414';
-            box.textContent = '⏳ ' + text;
+            box.innerHTML = '<span class="rmbg-spin" aria-hidden="true">' + RMBG_ICONS.spin + '</span>';
         }
+        const msg = document.createElement('span');
+        msg.textContent = text;
+        box.appendChild(msg);
     }
 
     function setMode(newMode) {
@@ -6323,7 +6358,7 @@ setInterval(function() {
         const btnLabel = $('rmbg-btn-label');
 
         btn.disabled = true;
-        btnIcon.textContent = '⏳';
+        btnIcon.innerHTML = RMBG_ICONS.spin;
         btnIcon.classList.add('rmbg-spin');
         btnLabel.textContent = 'MEMPROSES...';
         $('rmbg-after').classList.add('hidden');
@@ -6437,7 +6472,7 @@ setInterval(function() {
             setStatus('err', err.message || 'Terjadi kesalahan.');
         } finally {
             btn.disabled = false;
-            btnIcon.textContent = '✂️';
+            btnIcon.innerHTML = RMBG_ICONS.scissors;
             btnIcon.classList.remove('rmbg-spin');
             btnLabel.textContent = 'HAPUS BACKGROUND';
         }
@@ -6463,45 +6498,190 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   const API = 'https://api.nexadev.my.id';
   const host = document.querySelector('#sec-tools .neo-card');
   if (!host) return;
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
-  const BTN = 'neo-btn rounded-xl font-mono-code font-extrabold text-xs text-[#141414] px-3 py-2 ';
-  const INPUT = 'w-full rounded-xl border-2 border-[#141414] bg-white text-[#141414] px-3 py-2.5 text-sm';
-  const INFO = { Downloader: ['⬇️', 'Downloader Lainnya'], AI: ['🤖', 'AI'], Canvas: ['🎨', 'Canvas'], Generator: ['🪄', 'Generator'], Anime: ['📺', 'Anime & Komik'], Search: ['🔎', 'Search'], Info: ['ℹ️', 'Info'], Berita: ['📰', 'Berita'], Islami: ['🕌', 'Islami'], Random: ['🎲', 'Random'] };
+
+  const svg = (inner, size = 21, stroke = 2.4) =>
+    `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+
+  const ICONS = {
+    download: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+    downloadSm: svg('<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>', 15, 2.5),
+    bot: svg('<path d="M12 8V4H8"/><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>'),
+    palette: svg('<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z"/>'),
+    wand: svg('<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>'),
+    tv: svg('<rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/>'),
+    search: svg('<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>'),
+    info: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/>'),
+    newspaper: svg('<path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/>'),
+    moonStar: svg('<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/><path d="M19 3v4"/><path d="M21 5h-4"/>'),
+    dice: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 8h.01"/><path d="M16 8h.01"/><path d="M12 12h.01"/><path d="M8 16h.01"/><path d="M16 16h.01"/>'),
+    wrench: svg('<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>'),
+    gamepad: svg('<line x1="6" y1="11" x2="10" y2="11"/><line x1="8" y1="9" x2="8" y2="13"/><line x1="15" y1="12" x2="15.01" y2="12"/><line x1="18" y1="10" x2="18.01" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59l-.618 4.41A3 3 0 0 0 5.05 16h1.23a2 2 0 0 0 1.64-.86l.9-1.28a1 1 0 0 1 .82-.43h4.72a1 1 0 0 1 .82.43l.9 1.28a2 2 0 0 0 1.64.86h1.23a3 3 0 0 0 2.966-3l-.618-4.41A4 4 0 0 0 17.32 5Z"/>'),
+    image: svg('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),
+    video: svg('<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m10 9 5 3-5 3V9z"/>'),
+    monitor: svg('<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>'),
+    music: svg('<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'),
+    user: svg('<circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/>'),
+    qr: svg('<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1v1h-1zM14 20h1v1h-1zM18 18h3v3h-3z"/>'),
+    cloud: svg('<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>'),
+    activity: svg('<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>'),
+    sparkles: svg('<path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/>'),
+    chevron: svg('<path d="m9 18 6-6-6-6"/>', 18, 2.75),
+    back: svg('<path d="m15 18-6-6 6-6"/>', 14, 2.75),
+    copy: svg('<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>', 14, 2.5),
+    check: svg('<path d="m20 6-11 11-5-5"/>', 14, 2.75)
+  };
+
+  // Style Neo-Brutalist & Dark Mode untuk seluruh menu Quick Menu & Tools
+  const st = document.createElement('style');
+  st.textContent = `
+    #sec-tools .nf-scroll, #w-quick-card .nf-scroll { scrollbar-width: thin; scrollbar-color: #141414 transparent; }
+    #sec-tools .nf-scroll::-webkit-scrollbar, #w-quick-card .nf-scroll::-webkit-scrollbar { width: 6px; }
+    #sec-tools .nf-scroll::-webkit-scrollbar-thumb, #w-quick-card .nf-scroll::-webkit-scrollbar-thumb { background: #141414; border-radius: 999px; }
+    body.raga-dark #sec-downloader .neo-card,
+    body.raga-dark #sec-tools .neo-card,
+    body.raga-dark #sec-ngl .neo-card,
+    body.raga-dark #sec-removebg .neo-card {
+      background: #1E2025 !important;
+      border-color: #3E4350 !important;
+      box-shadow: 0 4px 0 #0B0C0E !important;
+      color: #F4F3EF !important;
+    }
+    body.raga-dark #sec-tools h2,
+    body.raga-dark #sec-tools h3,
+    body.raga-dark #sec-tools label span,
+    body.raga-dark #sec-downloader h2,
+    body.raga-dark #sec-downloader label,
+    body.raga-dark #sec-ngl h2,
+    body.raga-dark #sec-ngl label,
+    body.raga-dark #sec-removebg h2,
+    body.raga-dark #sec-removebg label {
+      color: #F4F3EF !important;
+    }
+    body.raga-dark #sec-tools input,
+    body.raga-dark #sec-tools select,
+    body.raga-dark #sec-downloader input,
+    body.raga-dark #sec-ngl input,
+    body.raga-dark #sec-ngl textarea,
+    body.raga-dark #sec-removebg input {
+      background: #282B33 !important;
+      color: #F4F3EF !important;
+      border-color: #4A5060 !important;
+    }
+    body.raga-dark .dl-fmt-btn:not(.active),
+    body.raga-dark .rmbg-tab:not(.active),
+    body.raga-dark .rmbg-dropzone,
+    body.raga-dark .rmbg-file-info {
+      background: #282B33 !important;
+      color: #F4F3EF !important;
+      border-color: #4A5060 !important;
+    }
+    body.raga-dark #sec-tools .nf-out p { color: #E5E7EB !important; }
+  `;
+  document.head.appendChild(st);
+
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text) e.textContent = text;
+    return e;
+  };
+  const BTN = 'neo-btn rounded-xl font-mono-code font-extrabold text-xs text-[#141414] px-3 py-2 inline-flex items-center justify-center gap-1.5 ';
+  const INPUT = 'w-full rounded-xl border-2 border-[#141414] bg-white text-[#141414] px-3 py-2.5 text-sm font-semibold';
+
+  const INFO = {
+    Tools: { name: 'Tools', sub: 'Kirim NGL, Remove BG & utilitas lainnya', bg: '#E0E7FF', color: '#4F46E5', icon: ICONS.wrench },
+    Downloader: { name: 'Downloader Lainnya', sub: 'Spotify, CapCut, MediaFire & lainnya', bg: '#DBEAFE', color: '#2563EB', icon: ICONS.download },
+    AI: { name: 'AI', sub: 'Asisten chat, karakter & img-to-prompt', bg: '#EDE9FE', color: '#7C3AED', icon: ICONS.bot },
+    Canvas: { name: 'Canvas', sub: 'Meme, brat, ASCII & kartu musik', bg: '#FCE7F3', color: '#DB2777', icon: ICONS.palette },
+    Generator: { name: 'Generator', sub: 'Fake FF, WMP, Nokia & QR Code', bg: '#FEF08A', color: '#B45309', icon: ICONS.wand },
+    Anime: { name: 'Anime & Komik', sub: 'Cari anime, jadwal & baca komik', bg: '#FFEDD5', color: '#EA580C', icon: ICONS.tv },
+    Search: { name: 'Search', sub: 'YouTube, lirik, stiker & efek suara', bg: '#CFFAFE', color: '#0891B2', icon: ICONS.search },
+    Info: { name: 'Info', sub: 'Gempa BMKG, cuaca & berita terkini', bg: '#E0F2FE', color: '#0284C7', icon: ICONS.info },
+    Berita: { name: 'Berita', sub: 'Update FF News & Kompas News', bg: '#F3F4F6', color: '#374151', icon: ICONS.newspaper },
+    Islami: { name: 'Islami', sub: 'Doa harian, Al-Quran & jadwal sholat', bg: '#D1FAE5', color: '#059669', icon: ICONS.moonStar },
+    Random: { name: 'Random', sub: 'Anime acak & quote pilihan', bg: '#FDE68A', color: '#A16207', icon: ICONS.dice }
+  };
+
+  function pickToolTheme(t) {
+    const n = (t.n || '').toLowerCase();
+    if (/\bqr\b|toqr/.test(n)) return { icon: ICONS.qr, bg: '#E0E7FF', color: '#4F46E5' };
+    if (/hd|upscale|remini|wink/.test(n)) return { icon: ICONS.sparkles, bg: '#FEF08A', color: '#A16207' };
+    if (/screenshot/.test(n)) return { icon: ICONS.monitor, bg: '#E0F2FE', color: '#0284C7' };
+    if (/\bff\b|\bml\b|pubg|roblox|supersus|\bcoc\b|efootball|efootbal/.test(n)) return { icon: ICONS.gamepad, bg: '#FFEDD5', color: '#EA580C' };
+    if (/stalker/.test(n)) return { icon: ICONS.user, bg: '#EDE9FE', color: '#7C3AED' };
+    if (/cuaca/.test(n)) return { icon: ICONS.cloud, bg: '#E0F2FE', color: '#0284C7' };
+    if (/gempa/.test(n)) return { icon: ICONS.activity, bg: '#FEE2E2', color: '#DC2626' };
+    if (/news|berita|detik|kompas/.test(n)) return { icon: ICONS.newspaper, bg: '#F3F4F6', color: '#374151' };
+    if (/chord|spotify|apple|soundcloud|audio|lyric|sound effect|music card/.test(n)) return { icon: ICONS.music, bg: '#DCFCE7', color: '#059669' };
+    if (/video|mp4|capcut/.test(n)) return { icon: ICONS.video, bg: '#FEE2E2', color: '#DC2626' };
+    if (/png|foto|autotrace|gambar|image|meme|smeme|sticker/.test(n)) return { icon: ICONS.image, bg: '#FCE7F3', color: '#DB2777' };
+    const c = INFO[t.c] || INFO.Tools;
+    return { icon: c.icon, bg: c.bg, color: c.color };
+  }
+
   const qmTools = document.getElementById('qm-open-tools-btn');
   const toolsList = host.querySelector('.space-y-2\\.5');
+  const headerIcon = host.querySelector('.qm-tools-icon-box');
   const title = host.querySelector('h2');
+  const subtitle = host.querySelector('p.text-xs');
   const badge = document.querySelector('#sec-tools > div:first-child > span');
   const list = el('div', 'space-y-2.5'), view = el('div', 'space-y-3');
   let current = 0, active = toolsList;
 
   // Tampilkan 5 item, sisanya digulir
   function limit(box) {
+    box.classList.add('nf-scroll');
     box.style.cssText += ';position:relative;overflow-y:auto;overscroll-behavior:auto;padding:2px 4px 6px';
     const fit = () => {
       const fifth = box.children[4];
-      box.style.maxHeight = box.children.length > 5 && fifth.offsetHeight ? (fifth.offsetTop + fifth.offsetHeight + 8) + 'px' : '';
+      box.style.maxHeight = box.children.length > 5 && fifth && fifth.offsetHeight
+        ? (fifth.offsetTop + fifth.offsetHeight + 8) + 'px'
+        : '';
     };
     new ResizeObserver(fit).observe(box);
     new MutationObserver(fit).observe(box, { childList: true });
   }
 
-  function item(icon, name, sub, onClick) {
-    const b = el('button', 'tools-item-btn'); b.type = 'button'; b.style.flexShrink = '0';
-    const box = el('div', 'qm-tools-icon-box', icon), text = el('div', 'qm-dl-text');
+  function item(iconHtml, bg, color, name, sub, onClick) {
+    const b = el('button', 'tools-item-btn');
+    b.type = 'button';
+    b.style.flexShrink = '0';
+    const box = el('div', 'qm-tools-icon-box');
+    box.style.background = bg;
+    box.style.color = color;
+    box.innerHTML = iconHtml;
+    const text = el('div', 'qm-dl-text');
     text.append(el('span', 'qm-dl-name', name), el('span', 'qm-dl-sub', sub));
-    b.append(box, text, el('span', 'qm-dl-arrow', '›')); b.onclick = onClick;
+    const arrow = el('span', 'qm-dl-arrow');
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.innerHTML = ICONS.chevron;
+    b.append(box, text, arrow);
+    b.onclick = onClick;
     return b;
   }
 
   function reset(cat) {
     current++; view.textContent = ''; list.textContent = ''; list.scrollTop = 0;
     const isTools = cat === 'Tools';
+    const meta = INFO[cat] || INFO.Tools;
     active = isTools ? toolsList : list;
     toolsList.style.display = isTools ? '' : 'none';
     list.style.display = isTools ? 'none' : '';
-    const name = isTools ? 'Tools' : INFO[cat][1];
-    title.textContent = 'Menu ' + name; badge.textContent = name.toUpperCase();
-    if (!isTools) FITUR.filter(t => t.c === cat).forEach(t => list.append(item(INFO[cat][0], t.n, 'Ketuk untuk membuka', () => open(t))));
+    title.textContent = 'Menu ' + meta.name;
+    if (subtitle) subtitle.textContent = meta.sub;
+    badge.textContent = meta.name.toUpperCase();
+    badge.style.backgroundColor = meta.bg;
+    if (headerIcon) {
+      headerIcon.style.background = meta.bg;
+      headerIcon.style.color = meta.color;
+      headerIcon.innerHTML = meta.icon;
+    }
+    if (!isTools) {
+      FITUR.filter(t => t.c === cat).forEach(t => {
+        const th = pickToolTheme(t);
+        list.append(item(th.icon, th.bg, th.color, t.n, 'Ketuk untuk membuka', () => open(t)));
+      });
+    }
   }
 
   function now(v) {
@@ -6515,11 +6695,18 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     if (/video|\.mp4/i.test(type + url)) m = el('video'), m.controls = true;
     else if (/audio|\.mp3|\.m4a/i.test(type + url)) m = el('audio'), m.controls = true;
     else if (/image|\.(jpe?g|png|webp|gif)/i.test(type + url)) m = el('img');
-    if (m) { m.src = url; m.className = 'w-full rounded-xl'; out.append(m); }
-    const a = el('a', BTN + 'bg-[#FFD600] block text-center', 'Unduh'); a.href = url; out.append(a);
+    if (m) { m.src = url; m.className = 'w-full rounded-xl border-2 border-[#141414]'; out.append(m); }
+    const a = el('a', BTN + 'bg-[#FFD600] w-full');
+    a.href = url;
+    a.innerHTML = ICONS.downloadSm + '<span>Unduh</span>';
+    out.append(a);
     if (url.startsWith('http')) {
-      const c = el('button', BTN + 'bg-white w-full', 'Salin link'); c.type = 'button';
-      c.onclick = () => navigator.clipboard.writeText(url).then(() => { c.textContent = 'Tersalin'; }, () => { c.textContent = url; });
+      const c = el('button', BTN + 'bg-white w-full'); c.type = 'button';
+      c.innerHTML = ICONS.copy + '<span>Salin link</span>';
+      c.onclick = () => navigator.clipboard.writeText(url).then(
+        () => { c.innerHTML = ICONS.check + '<span>Tersalin</span>'; },
+        () => { c.textContent = url; }
+      );
       out.append(c);
     }
   }
@@ -6539,9 +6726,10 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   function open(t) {
     const run = ++current;
     active.style.display = 'none'; view.textContent = '';
-    const back = el('button', BTN + 'bg-white', '← Kembali ke daftar'); back.type = 'button';
+    const back = el('button', BTN + 'bg-white'); back.type = 'button';
+    back.innerHTML = ICONS.back + '<span>Kembali ke daftar</span>';
     back.onclick = () => { current++; view.textContent = ''; active.style.display = ''; };
-    const form = el('form', 'space-y-3'), out = el('div', 'space-y-2'), inputs = {};
+    const form = el('form', 'space-y-3'), out = el('div', 'nf-out space-y-2'), inputs = {};
     t.f.forEach(f => {
       const box = el('label', 'block space-y-1');
       box.append(el('span', 'text-xs font-extrabold text-[#141414]', f.l + (f.opt ? ' (opsional)' : '')));
@@ -6568,7 +6756,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       }
       form.append(box);
     });
-    const go = el('button', BTN + 'bg-[#b6f24a] w-full', 'PROSES'); form.append(go);
+    const go = el('button', BTN + 'bg-[#b6f24a] w-full py-3', 'PROSES'); form.append(go);
     form.onsubmit = async e => {
       e.preventDefault();
       const q = new URLSearchParams(t.x || {});
@@ -6594,8 +6782,11 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     view.append(back, el('h3', 'font-display font-extrabold text-lg text-[#141414]', t.n), form, out);
   }
 
-  // Fitur Tools digabung dengan Kirim NGL & Remove Background yang sudah ada
-  FITUR.filter(t => t.c === 'Tools').forEach(t => toolsList.append(item('🛠️', t.n, 'Ketuk untuk membuka', () => open(t))));
+  // Fitur Tools digabung dengan Kirim NGL & Remove Background menggunakan ikon SVG bertema
+  FITUR.filter(t => t.c === 'Tools').forEach(t => {
+    const th = pickToolTheme(t);
+    toolsList.append(item(th.icon, th.bg, th.color, t.n, 'Ketuk untuk membuka', () => open(t)));
+  });
   [toolsList, list].forEach(box => { box.classList.add('flex', 'flex-col', 'gap-2.5'); box.classList.remove('space-y-2.5'); limit(box); });
   host.append(list, view); list.style.display = 'none';
 
@@ -6607,9 +6798,12 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     if (downloader) menu.append(downloader);
     menu.append(qmTools);
     qmTools.addEventListener('click', () => reset('Tools'));
-    Object.keys(INFO).forEach(cat => {
+    Object.keys(INFO).filter(cat => cat !== 'Tools').forEach(cat => {
       const count = FITUR.filter(t => t.c === cat).length;
-      if (count) menu.append(item(INFO[cat][0], INFO[cat][1], count + ' fitur', () => { qmTools.click(); reset(cat); }));
+      if (count) {
+        const meta = INFO[cat];
+        menu.append(item(meta.icon, meta.bg, meta.color, meta.name, count + ' fitur', () => { qmTools.click(); reset(cat); }));
+      }
     });
     [...menu.children].forEach(c => { c.style.flexShrink = '0'; c.style.marginTop = '0'; });
     limit(menu);
