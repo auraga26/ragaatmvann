@@ -6162,74 +6162,50 @@ setInterval(function() {
     }));
     dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
-    // Upload file sementara dengan multi-fallback (uguu.se -> tmpfiles.org -> litterbox -> catbox) agar tahan CORS & blokir jaringan
+    // Cek apakah sebuah link benar-benar menampilkan gambar
+    function isImageLink(url) {
+        return new Promise(resolve => {
+            const img = new Image();
+            const timer = setTimeout(() => done(false), 15000);
+            function done(ok) { clearTimeout(timer); img.onload = img.onerror = null; resolve(ok); }
+            img.onload = () => done(true);
+            img.onerror = () => done(false);
+            img.src = url;
+        });
+    }
+
+    async function postFile(url, fields) {
+        const fd = new FormData();
+        fields.forEach(f => fd.append(f[0], f[1]));
+        const r = await fetch(url, { method: 'POST', body: fd, signal: AbortSignal.timeout ? AbortSignal.timeout(30000) : undefined });
+        if (!r.ok) throw new Error(String(r.status));
+        return r;
+    }
+
+    // Urutan: server sendiri (/api/upload) -> uguu -> litterbox -> catbox.
+    // tmpfiles.org dihapus karena link-nya sering membuka halaman web, bukan file gambar.
     async function uploadTempImage(file) {
+        const hosts = [
+            ['server', async () => {
+                const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': file.type }, body: file });
+                if (!r.ok) throw new Error(String(r.status));
+                return (await r.json()).url;
+            }],
+            ['uguu', async () => (await (await postFile('https://uguu.se/upload', [['files[]', file]])).json()).files[0].url],
+            ['litterbox', async () => (await postFile('https://litterbox.catbox.moe/resources/internals/api.php', [['reqtype', 'fileupload'], ['time', '1h'], ['fileToUpload', file]])).text()],
+            ['catbox', async () => (await postFile('https://catbox.moe/user/api.php', [['reqtype', 'fileupload'], ['fileToUpload', file]])).text()]
+        ];
         const errors = [];
-
-        // 1. uguu.se (mengembalikan direct link gambar & ramah CORS)
-        try {
-            const fd0 = new FormData();
-            fd0.append('files[]', file);
-            const r0 = await fetch('https://uguu.se/upload.php', { method: 'POST', body: fd0 });
-            if (r0.ok) {
-                const j0 = await r0.json();
-                const u0 = j0 && j0.success && j0.files && j0.files[0] && j0.files[0].url ? String(j0.files[0].url).trim() : '';
-                if (u0.startsWith('http')) return u0;
+        for (const [name, upload] of hosts) {
+            try {
+                const link = String(await upload() || '').trim();
+                if (link.startsWith('https://') && await isImageLink(link)) return link;
+                errors.push(name + ':link rusak');
+            } catch (e) {
+                errors.push(name + ':' + (e.message || 'gagal'));
             }
-            errors.push('uguu:' + r0.status);
-        } catch (e) {
-            errors.push('uguu:blocked');
         }
-
-        // 2. tmpfiles.org (direct link /dl/)
-        try {
-            const fd1 = new FormData();
-            fd1.append('file', file);
-            const r1 = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: fd1 });
-            if (r1.ok) {
-                const j1 = await r1.json();
-                const pageUrl = j1 && j1.data && j1.data.url ? String(j1.data.url).trim() : '';
-                if (pageUrl.startsWith('http')) {
-                    return pageUrl.replace('://tmpfiles.org/', '://tmpfiles.org/dl/');
-                }
-            }
-            errors.push('tmpfiles:' + r1.status);
-        } catch (e) {
-            errors.push('tmpfiles:blocked');
-        }
-
-        // 2. Litterbox (file sementara 1 jam)
-        try {
-            const fd2 = new FormData();
-            fd2.append('reqtype', 'fileupload');
-            fd2.append('time', '1h');
-            fd2.append('fileToUpload', file);
-            const r2 = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', { method: 'POST', body: fd2 });
-            if (r2.ok) {
-                const u2 = (await r2.text()).trim();
-                if (u2.startsWith('http')) return u2;
-            }
-            errors.push('litterbox:' + r2.status);
-        } catch (e) {
-            errors.push('litterbox:blocked');
-        }
-
-        // 3. Catbox (fallback terakhir)
-        try {
-            const fd3 = new FormData();
-            fd3.append('reqtype', 'fileupload');
-            fd3.append('fileToUpload', file);
-            const r3 = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd3 });
-            if (r3.ok) {
-                const u3 = (await r3.text()).trim();
-                if (u3.startsWith('http')) return u3;
-            }
-            errors.push('catbox:' + r3.status);
-        } catch (e) {
-            errors.push('catbox:blocked');
-        }
-
-        throw new Error('Gagal mengunggah gambar sementara (' + errors.join(', ') + '). Coba pakai tab Link Gambar.');
+        throw new Error('Gagal membuat link gambar (' + errors.join(', ') + ').');
     }
 
     function showResultImage(src) {
@@ -6268,6 +6244,11 @@ setInterval(function() {
             } else {
                 targetUrl = $('rmbg-url-input').value.trim();
                 if (!targetUrl) throw new Error('Masukkan link gambar terlebih dahulu.');
+                setStatus('load', 'Mengecek link gambar...');
+                if (!await isImageLink(targetUrl)) {
+                    $('rmbg-before').classList.add('hidden');
+                    throw new Error('Link ini tidak bisa dibuka sebagai gambar (mungkin sudah kedaluwarsa atau berupa halaman web). Upload ulang fotonya lewat tab Upload Gambar.');
+                }
                 $('rmbg-original').src = targetUrl;
                 $('rmbg-before').classList.remove('hidden');
             }
