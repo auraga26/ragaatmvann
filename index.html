@@ -6161,16 +6161,59 @@ setInterval(function() {
     }));
     dz.addEventListener('drop', e => handleFile(e.dataTransfer.files[0]));
 
-    // Upload file sementara ke Catbox agar mendapat link publik untuk API NexaDev
+    // Upload file sementara dengan multi-fallback (tmpfiles.org -> litterbox -> catbox) agar tahan CORS & blokir jaringan
     async function uploadTempImage(file) {
-        const fd = new FormData();
-        fd.append('reqtype', 'fileupload');
-        fd.append('fileToUpload', file);
-        const res = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd });
-        if (!res.ok) throw new Error('Gagal mengunggah gambar sementara (' + res.status + ').');
-        const url = (await res.text()).trim();
-        if (!url.startsWith('http')) throw new Error('Respon upload tidak valid.');
-        return url;
+        const errors = [];
+
+        // 1. tmpfiles.org (umumnya ramah CORS & cepat)
+        try {
+            const fd1 = new FormData();
+            fd1.append('file', file);
+            const r1 = await fetch('https://tmpfiles.org/api/v1/upload', { method: 'POST', body: fd1 });
+            if (r1.ok) {
+                const j1 = await r1.json();
+                const pageUrl = j1 && j1.data && j1.data.url ? String(j1.data.url).trim() : '';
+                if (pageUrl.startsWith('http')) {
+                    return pageUrl.replace('://tmpfiles.org/', '://tmpfiles.org/dl/');
+                }
+            }
+            errors.push('tmpfiles:' + r1.status);
+        } catch (e) {
+            errors.push('tmpfiles:blocked');
+        }
+
+        // 2. Litterbox (file sementara 1 jam)
+        try {
+            const fd2 = new FormData();
+            fd2.append('reqtype', 'fileupload');
+            fd2.append('time', '1h');
+            fd2.append('fileToUpload', file);
+            const r2 = await fetch('https://litterbox.catbox.moe/resources/internals/api.php', { method: 'POST', body: fd2 });
+            if (r2.ok) {
+                const u2 = (await r2.text()).trim();
+                if (u2.startsWith('http')) return u2;
+            }
+            errors.push('litterbox:' + r2.status);
+        } catch (e) {
+            errors.push('litterbox:blocked');
+        }
+
+        // 3. Catbox (fallback terakhir)
+        try {
+            const fd3 = new FormData();
+            fd3.append('reqtype', 'fileupload');
+            fd3.append('fileToUpload', file);
+            const r3 = await fetch('https://catbox.moe/user/api.php', { method: 'POST', body: fd3 });
+            if (r3.ok) {
+                const u3 = (await r3.text()).trim();
+                if (u3.startsWith('http')) return u3;
+            }
+            errors.push('catbox:' + r3.status);
+        } catch (e) {
+            errors.push('catbox:blocked');
+        }
+
+        throw new Error('Gagal mengunggah gambar sementara (' + errors.join(', ') + '). Coba pakai tab Link Gambar.');
     }
 
     function showResultImage(src) {
