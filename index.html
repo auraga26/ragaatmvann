@@ -6117,24 +6117,9 @@ setInterval(function() {
         $('rmbg-panel-url').classList.toggle('hidden', isUp);
         $('rmbg-status').classList.add('hidden');
     }
+    window.switchMode = setMode;
     $('rmbg-tab-upload').addEventListener('click', () => setMode('upload'));
     $('rmbg-tab-url').addEventListener('click', () => setMode('url'));
-
-    // Fungsi global switchMode() yang sudah diperbaiki (mendukung ID lama & ID rmbg)
-    window.switchMode = function(newMode) {
-        const isLink = newMode === 'link' || newMode === 'url';
-        if (typeof setMode === 'function') {
-            setMode(isLink ? 'url' : 'upload');
-        }
-        const linkSection = document.getElementById('modeLink');
-        const uploadSection = document.getElementById('modeUpload');
-        const btnLink = document.getElementById('btnModeLink');
-        const btnUpload = document.getElementById('btnModeUpload');
-        if (linkSection) linkSection.style.display = isLink ? 'block' : 'none';
-        if (uploadSection) uploadSection.style.display = isLink ? 'none' : 'block';
-        if (btnLink) btnLink.classList.toggle('active', isLink);
-        if (btnUpload) btnUpload.classList.toggle('active', !isLink);
-    };
 
     function handleFile(file) {
         if (!file) return;
