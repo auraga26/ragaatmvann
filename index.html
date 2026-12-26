@@ -1762,7 +1762,41 @@
             updateMuteButtonUI();
         }
 
+        let loadSeq = 0, loadTimer = 0;
+        function setMusicLoading(on, title) {
+            const bar = document.getElementById('yt-seek-bar'), cover = document.getElementById('yt-cover-art-box');
+            if (!bar) return;
+            let box = document.getElementById('rg-loading');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'rg-loading';
+                box.innerHTML = '<div class="rg-row"><span class="rg-eq"><i></i><i></i><i></i><i></i></span><span role="status" class="rg-text"></span><span class="rg-sec"></span></div><div class="rg-track"></div>';
+                bar.parentElement.before(box);
+            }
+            clearInterval(loadTimer);
+            box.classList.toggle('on', on);
+            bar.parentElement.style.display = on ? 'none' : '';
+            if (cover) cover.classList.toggle('rg-busy', on);
+            if (!on) return;
+            bar.value = 0;
+            const start = Date.now(), text = box.querySelector('.rg-text'), sec = box.querySelector('.rg-sec');
+            text.textContent = 'Mengganti lagu: ' + (title || '...');
+            sec.textContent = '0 dtk';
+            loadTimer = setInterval(() => {
+                const t = Math.floor((Date.now() - start) / 1000);
+                sec.textContent = t + ' dtk';
+                if (t === 8) text.textContent = 'Masih diproses, mohon tunggu...';
+            }, 1000);
+        }
+
         async function executePlayTrackObject(trackObj, isAutoStart = false) {
+            const n = ++loadSeq;
+            setMusicLoading(true, trackObj.title);
+            try { await putarLagu(trackObj, isAutoStart); }
+            finally { if (n === loadSeq) setMusicLoading(false); }
+        }
+
+        async function putarLagu(trackObj, isAutoStart) {
             const titleEl = document.getElementById('yt-now-playing-title');
             const artistEl = document.getElementById('yt-now-playing-artist');
             if (titleEl) titleEl.textContent = trackObj.title || 'YT Music';
@@ -7421,6 +7455,22 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:2.5px solid #1
 <style id="audio-only">
 /* Mode audio: video YouTube cadangan tidak ditampilkan */
 #yt-embed-wrap{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;overflow:hidden!important;pointer-events:none!important}
+</style>
+<style id="music-loading">
+#rg-loading{display:none;margin:4px 0;padding:10px;border:2.5px solid #FFD600;border-radius:12px;color:#fff;font-size:12px;font-weight:700}
+#rg-loading.on{display:block}
+#rg-loading .rg-row{display:flex;align-items:center;gap:8px}
+#rg-loading .rg-text{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#rg-loading .rg-sec{color:#FFD600;flex-shrink:0}
+.rg-eq{display:flex;align-items:flex-end;gap:2px;height:16px;flex-shrink:0}
+.rg-eq i{width:4px;height:100%;background:#FFD600;transform-origin:bottom;animation:rg-eq .8s ease-in-out infinite alternate}
+.rg-eq i:nth-child(2){animation-delay:-.5s}.rg-eq i:nth-child(3){animation-delay:-.2s}.rg-eq i:nth-child(4){animation-delay:-.65s}
+.rg-track{height:8px;margin-top:8px;border-radius:999px;background:repeating-linear-gradient(45deg,#FFD600 0 8px,#3a3a3a 8px 16px);background-size:22.63px 100%;animation:rg-move .7s linear infinite}
+#yt-cover-art-box.rg-busy{position:relative}
+#yt-cover-art-box.rg-busy::after{content:"";position:absolute;top:50%;left:50%;width:30px;height:30px;margin:-15px 0 0 -15px;border:4px solid #fff6;border-top-color:#FFD600;border-radius:50%;background:#0008;animation:rg-spin .8s linear infinite}
+@keyframes rg-eq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+@keyframes rg-move{to{background-position:22.63px 0}}
+@keyframes rg-spin{to{transform:rotate(360deg)}}
 </style>
 </body>
 </html>
