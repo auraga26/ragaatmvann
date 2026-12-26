@@ -4772,6 +4772,10 @@
         const limit = max || 12;
         const cKey = q.toLowerCase() + '|' + limit;
         if (searchCache.has(cKey)) return searchCache.get(cKey);
+        try {
+            const own = window.rgYtSearch ? await window.rgYtSearch(q, limit) : [];
+            if (own.length) { searchCache.set(cKey, own); return own; }
+        } catch (e) { console.warn('Pencarian lagu lewat API web gagal:', e.message); }
         const tasks = [];
         pipedHosts.forEach(host => {
             tasks.push((async () => {
@@ -6982,6 +6986,26 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     if (/^\s*<(!doctype|html)/i.test(text)) throw new Error('API membalas halaman web, bukan data. Endpoint kemungkinan berubah.');
     return { data };
   }
+
+  // Dipakai pemutar musik: cari lagu lewat API web sendiri (sama dengan fitur YouTube Search)
+  window.rgYtSearch = async (q, max) => {
+    const res = await call({ n: 'YouTube Search', p: '/tools/ytsearch', f: [{ k: 'q' }] }, { q });
+    const found = new Map();
+    (function scan(o) {
+      if (!o || typeof o !== 'object') return;
+      if (!Array.isArray(o)) {
+        const link = Object.values(o).map(v => typeof v === 'string' && v.match(/(?:youtu\.be\/|[?&]v=|\/shorts\/)([\w-]{11})/)).find(Boolean);
+        const id = /^[\w-]{11}$/.test(o.videoId || '') ? o.videoId : link && link[1];
+        const title = o.title || o.name;
+        if (id && typeof title === 'string' && !found.has(id)) {
+          const a = o.author || o.channel || o.uploader || o.uploaderName;
+          found.set(id, { title, artist: (a && a.name) || (typeof a === 'string' ? a : 'YouTube'), videoId: id, thumb: 'https://i.ytimg.com/vi/' + id + '/mqdefault.jpg', durationLabel: 'FULL', searchTerm: q, full: true });
+        }
+      }
+      Object.values(o).forEach(scan);
+    })(res.data);
+    return [...found.values()].slice(0, max || 12);
+  };
 
   function media(out, url, type) {
     let m;
