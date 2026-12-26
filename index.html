@@ -769,7 +769,7 @@
                                     <i data-lucide="disc-3" class="w-5 h-5 text-white"></i>
                                 </div>
                                 <div class="min-w-0">
-                                    <span class="block font-mono-code font-bold text-[10px] text-[#FFD600]">NOW PLAYING • STREAM AUDIO API</span>
+                                    <span class="block font-mono-code font-bold text-[10px] text-[#FFD600]">NOW PLAYING • <span id="rg-mode">STREAM AUDIO API</span></span>
                                     <h3 id="yt-now-playing-title" class="font-display font-extrabold text-sm sm:text-base truncate">Pilih lagu untuk mulai memutar</h3>
                                     <p id="yt-now-playing-artist" class="font-mono-code text-[11px] text-gray-400 truncate">Ragaacitter Gaming Radio</p>
                                 </div>
@@ -1816,14 +1816,22 @@
             const seq = window.rgSeq = (window.rgSeq || 0) + 1;
             let mp3 = '';
             if (!trackObj.streamUrl && window.rgMp3 && audioEl) {
-                audioEl.pause(); if (window.YTE) YTE.stop();
+                if (!document.hidden) audioEl.pause(); if (window.YTE) YTE.stop();
                 try { mp3 = await window.rgMp3(window.rgTerm(trackObj)); }
-                catch (e) { console.warn('MP3 gagal diambil:', e.message); showToast('MP3 gagal: ' + e.message); }
+                catch (e) {
+                    let err = e;
+                    if (!/429/.test(e.message)) { try { mp3 = await window.rgMp3(window.rgTerm(trackObj)); } catch (e2) { err = e2; } }
+                    if (!mp3) { console.warn('MP3 gagal diambil:', err.message); showToast('MP3 gagal: ' + err.message); }
+                }
                 if (seq !== window.rgSeq) return;
             }
             if (!mp3 && window.YTE && !trackObj.skipYt && !trackObj.streamUrl) {
                 const vid = await YTE.resolve(trackObj);
-                if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
+                if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) {
+                    const mode = document.getElementById('rg-mode'); if (mode) mode.textContent = 'MODE YOUTUBE';
+                    showToast('MP3 tidak didapat. Lagu ini lewat YouTube dan berhenti kalau kamu keluar.');
+                    return;
+                } }
             }
             if (window.YTE) YTE.stop();
             let streamUrl = trackObj.streamUrl || mp3;
@@ -1856,6 +1864,7 @@
                 audioEl.muted = isAudioMuted;
                 audioEl.volume = 1.0;
                 await audioEl.play();
+                const mode = document.getElementById('rg-mode'); if (mode) mode.textContent = isPreview ? 'PREVIEW 30 DETIK' : 'AUDIO LATAR';
                 isYtPlaying = true;
                 pendingAutoPlayUnlock = false;
                 // Siapkan lagu berikutnya di belakang layar supaya pergantian cepat
@@ -3670,7 +3679,7 @@
                     // Saat layar terkunci, lompat ke lagu MP3 berikutnya (lagu YouTube tidak bisa jalan)
                     const list = loadMusicTracks();
                     let next = currentTrackIndex + 1;
-                    if (document.hidden) {
+                    if (document.hidden && !(list.length && window.rgHasMp3 && window.rgHasMp3(window.rgTerm(list[next % list.length])))) {
                         for (let i = 0; i < list.length; i++) {
                             if (list[(next + i) % list.length].streamUrl) { next += i; break; }
                         }
@@ -7066,6 +7075,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     return job;
   };
   window.rgDropMp3 = q => mp3Cache.delete(q);
+  window.rgHasMp3 = q => mp3Cache.has(q);
   const ambilMp3 = async q => {
     const res = await Promise.race([
       call({ n: 'YouTube Audio', p: '/api/ytplay', f: [{ k: 'q' }] }, { q }),
