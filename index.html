@@ -1778,13 +1778,21 @@
                 }
             }
 
-            // Putar lewat YouTube; server audio hanya cadangan
-            if (window.YTE && !trackObj.skipYt && !trackObj.streamUrl) {
+            // Utamakan audio MP3; YouTube hanya cadangan kalau MP3 gagal
+            const seq = window.rgSeq = (window.rgSeq || 0) + 1;
+            let mp3 = '';
+            if (!trackObj.streamUrl && window.rgMp3 && audioEl) {
+                audioEl.pause(); if (window.YTE) YTE.stop();
+                try { mp3 = await window.rgMp3(trackObj.searchTerm && !trackObj.videoId ? trackObj.searchTerm : `${trackObj.title || ''} ${trackObj.artist || ''}`.trim()); }
+                catch (e) { console.warn('MP3 gagal diambil:', e.message); }
+                if (seq !== window.rgSeq) return;
+            }
+            if (!mp3 && window.YTE && !trackObj.skipYt && !trackObj.streamUrl) {
                 const vid = await YTE.resolve(trackObj);
                 if (vid) { const okYt = await YTE.play(trackObj, vid, isAutoStart); if (okYt) return; }
             }
             if (window.YTE) YTE.stop();
-            let streamUrl = trackObj.streamUrl || '';
+            let streamUrl = trackObj.streamUrl || mp3;
             let isPreview = !!trackObj.preview;
             let resolvedThumb = initialThumb;
             if (!streamUrl) {
@@ -7005,6 +7013,24 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       Object.values(o).forEach(scan);
     })(res.data);
     return [...found.values()].slice(0, max || 12);
+  };
+
+  // Ambil tautan audio (bukan video) dari API YouTube Audio
+  window.rgMp3 = async q => {
+    const res = await Promise.race([
+      call({ n: 'YouTube Audio', p: '/api/ytplay', f: [{ k: 'q' }] }, { q }),
+      new Promise((_, no) => setTimeout(() => no(new Error('waktu habis')), 20000))
+    ]);
+    if (res.file) return /^audio/.test(res.type) ? res.file : '';
+    let best = '', score = 0;
+    (function scan(o, path) {
+      if (typeof o === 'string') {
+        if (!/^https?:\/\//i.test(o) || /\.(jpe?g|png|webp|gif|mp4)(\?|$)|ytimg|youtu\.be\/|youtube\.com\/(watch|channel|@|shorts)/i.test(o)) return;
+        const n = /\.(mp3|m4a)(\?|$)/i.test(o) ? 3 : /audio|mp3/i.test(path) ? 2 : /download|\bdl/i.test(path) && !/video|mp4|thumb|image/i.test(path) ? 1 : 0;
+        if (n > score) { best = o; score = n; }
+      } else if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => scan(v, path + ' ' + k));
+    })(res.data, '');
+    return best;
   };
 
   function media(out, url, type) {
