@@ -7015,7 +7015,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     });
     const url = API + t.p + (q.toString() ? '?' + q : '');
     let r = await get(url);
-    if (r.status >= 500) { // coba ulang sekali
+    if (r.status >= 500 && !/\b429\b/.test(await r.body.slice(0, 600).text())) { // coba ulang sekali, kecuali kena batas
       await new Promise(done => setTimeout(done, 1500));
       r = await get(url);
     }
@@ -7025,6 +7025,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
     try { data = JSON.parse(text); } catch (e) {}
     if (!r.ok || (data && data.status === false)) {
       const why = errText(data);
+      if (r.status === 429 || /\b429\b/.test(why)) throw new Error('"' + t.n + '" sedang dibatasi karena terlalu banyak permintaan (429). Tunggu 1-2 menit lalu coba lagi.');
       if (r.status >= 500) throw new Error('Server API "' + t.n + '" sedang gangguan (' + r.status + ')' + (why ? ': ' + why : '. Coba lagi nanti.'));
       if (r.status === 429) throw new Error('Terlalu banyak permintaan. Tunggu sebentar.');
       throw new Error(why || 'Permintaan gagal (' + r.status + '). Cek isian kamu.');
@@ -7195,6 +7196,53 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   const HINT = { chat: 'Tanya apa saja, langsung dijawab', studio: 'Isi data, lalu buat gambarmu', download: 'Tempel link, lalu ambil medianya', profile: 'Masukkan ID untuk cek profil', search: 'Ketik yang ingin kamu cari', random: 'Ketuk untuk dapat hasil baru' };
 
   let lastY = 0, lastTop = 0;
+  function showError(out, msg, form) {
+    const box = el('div', 'nf-err'), b = el('button', '', 'Coba lagi'), limit = msg.includes('(429)');
+    b.type = 'button'; b.onclick = () => form.requestSubmit();
+    box.append(el('b', '', limit ? 'Sedang dibatasi' : 'Fitur gagal'), el('p', '', msg), b);
+    out.textContent = ''; out.append(box);
+    if (!limit) return;
+    let left = 60; b.disabled = true;
+    const tick = setInterval(() => {
+      b.textContent = 'Coba lagi (' + left + ' dtk)';
+      if (left-- <= 0 || !b.isConnected) { clearInterval(tick); b.disabled = false; b.textContent = 'Coba lagi'; }
+    }, 1000);
+  }
+
+  // Pengecek semua fitur: buka web dengan tambahan ?cek=1
+  function cekFitur() {
+    const wrap = el('div'), go = el('button', '', 'Mulai cek'), copy = el('button', '', 'Salin hasil'), close = el('button', '', 'Tutup'), log = el('pre');
+    wrap.id = 'rg-cek'; wrap.append(go, copy, close, log); document.body.append(wrap);
+    log.textContent = 'Perlu sekitar 5-7 menit. Biarkan halaman ini tetap terbuka.';
+    let run = false;
+    close.onclick = () => { run = false; wrap.remove(); };
+    copy.onclick = () => navigator.clipboard.writeText(log.textContent).then(() => { copy.textContent = 'Tersalin'; });
+    go.onclick = async () => {
+      if (run) { run = false; return; }
+      run = true; go.textContent = 'Berhenti';
+      const bad = [], skip = []; let ok = 0, n = 0;
+      const report = head => { log.textContent = head + '\nBerhasil: ' + ok + '\n\nGAGAL (' + bad.length + ')\n' + bad.join('\n') + '\n\nPERLU DICOBA MANUAL (' + skip.length + ')\n' + skip.join('\n'); };
+      for (const t of FITUR) {
+        if (!run) break;
+        n++;
+        const values = {}; let manual = false;
+        t.f.forEach(f => {
+          let v = f.d ? now(f.d) : f.o ? f.o[0] : f.ph || '';
+          if (f.t === 'img' || !v || v.includes('...')) { if (!f.opt) manual = true; v = ''; }
+          values[f.k] = v;
+        });
+        if (manual) { skip.push(t.c + ' > ' + t.n); continue; }
+        report('Mengecek ' + n + '/' + FITUR.length + ': ' + t.n);
+        try { const res = await call(t, values); ok++; if (res.file) URL.revokeObjectURL(res.file); }
+        catch (e) { bad.push(t.c + ' > ' + t.n + ': ' + e.message); }
+        await new Promise(done => setTimeout(done, 3000));
+      }
+      report(run ? 'SELESAI' : 'DIHENTIKAN');
+      run = false; go.textContent = 'Cek ulang';
+    };
+  }
+  if (new URLSearchParams(location.search).get('cek') === '1') setTimeout(cekFitur, 500);
+
   function open(t) {
     const run = ++current, mode = modeOf(t), theme = t.c === 'Tools' ? pickToolTheme(t) : INFO[t.c];
     const page = document.getElementById('sec-tools');
@@ -7275,7 +7323,7 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
       try {
         const res = await call(t, Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value])));
         if (run === current) show(out, res, mode);
-      } catch (err) { out.textContent = err.message; }
+      } catch (err) { showError(out, err.message, form); }
       finally { go.disabled = false; }
     };
     if (mode !== 'studio' && t.f.length) {
@@ -7471,6 +7519,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border:2.5px solid #1
 @keyframes rg-eq{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
 @keyframes rg-move{to{background-position:22.63px 0}}
 @keyframes rg-spin{to{transform:rotate(360deg)}}
+</style>
+<style id="nf-check">
+.nf-err{padding:14px;border:2.5px solid #141414;border-radius:16px;background:#FECACA;color:#141414;box-shadow:4px 4px 0 #141414}
+.nf-err p{margin:4px 0 10px;font-size:12px;font-weight:600}
+.nf-err button,#rg-cek button{padding:8px 14px;margin:0 8px 8px 0;border:2.5px solid #141414;border-radius:10px;background:#fff;color:#141414;font-weight:800;font-size:12px;box-shadow:3px 3px 0 #141414}
+.nf-err button:disabled{opacity:.6}
+#rg-cek{position:fixed;inset:0;z-index:99999;overflow:auto;padding:16px;background:#F4F3EF;color:#141414}
+#rg-cek pre{white-space:pre-wrap;word-break:break-word;font-size:11px}
 </style>
 </body>
 </html>
