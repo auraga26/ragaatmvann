@@ -1784,7 +1784,7 @@
             if (!trackObj.streamUrl && window.rgMp3 && audioEl) {
                 audioEl.pause(); if (window.YTE) YTE.stop();
                 try { mp3 = await window.rgMp3(trackObj.searchTerm && !trackObj.videoId ? trackObj.searchTerm : `${trackObj.title || ''} ${trackObj.artist || ''}`.trim()); }
-                catch (e) { console.warn('MP3 gagal diambil:', e.message); }
+                catch (e) { console.warn('MP3 gagal diambil:', e.message); showToast('MP3 gagal: ' + e.message); }
                 if (seq !== window.rgSeq) return;
             }
             if (!mp3 && window.YTE && !trackObj.skipYt && !trackObj.streamUrl) {
@@ -7019,17 +7019,18 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   window.rgMp3 = async q => {
     const res = await Promise.race([
       call({ n: 'YouTube Audio', p: '/api/ytplay', f: [{ k: 'q' }] }, { q }),
-      new Promise((_, no) => setTimeout(() => no(new Error('waktu habis')), 20000))
+      new Promise((_, no) => setTimeout(() => no(new Error('waktu habis')), 30000))
     ]);
     if (res.file) return /^audio/.test(res.type) ? res.file : '';
     let best = '', score = 0;
     (function scan(o, path) {
       if (typeof o === 'string') {
         if (!/^https?:\/\//i.test(o) || /\.(jpe?g|png|webp|gif|mp4)(\?|$)|ytimg|youtu\.be\/|youtube\.com\/(watch|channel|@|shorts)/i.test(o)) return;
-        const n = /\.(mp3|m4a)(\?|$)/i.test(o) ? 3 : /audio|mp3/i.test(path) ? 2 : /download|\bdl/i.test(path) && !/video|mp4|thumb|image/i.test(path) ? 1 : 0;
+        const n = /\.(mp3|m4a)(\?|$)/i.test(o) ? 3 : /audio|mp3/i.test(path) ? 2 : /download|\bdl|url|link|media/i.test(path) && !/video|mp4|thumb|image|cover|source|author|channel|creator/i.test(path) ? 1 : 0;
         if (n > score) { best = o; score = n; }
       } else if (o && typeof o === 'object') Object.entries(o).forEach(([k, v]) => scan(v, path + ' ' + k));
     })(res.data, '');
+    if (!best) throw new Error('tautan audio tidak ada. Isi balasan: ' + Object.keys((res.data && (res.data.result || res.data.data)) || res.data || {}).join(', ').slice(0, 120));
     return best;
   };
 
@@ -7401,6 +7402,10 @@ input[type=checkbox]:checked::after{content:"";width:5px;height:10px;border:soli
 input[type=range]{-webkit-appearance:none;appearance:none;height:10px!important;border:2px solid #141414;border-radius:999px;background:#fff!important}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:2.5px solid #141414;border-radius:7px;background:#FFD600}
 input[type=range]::-moz-range-thumb{width:16px;height:16px;border:2.5px solid #141414;border-radius:7px;background:#FFD600}
+</style>
+<style id="audio-only">
+/* Mode audio: video YouTube cadangan tidak ditampilkan */
+#yt-embed-wrap{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;opacity:0!important;overflow:hidden!important;pointer-events:none!important}
 </style>
 </body>
 </html>
