@@ -1783,7 +1783,7 @@
             let mp3 = '';
             if (!trackObj.streamUrl && window.rgMp3 && audioEl) {
                 audioEl.pause(); if (window.YTE) YTE.stop();
-                try { mp3 = await window.rgMp3(trackObj.searchTerm && !trackObj.videoId ? trackObj.searchTerm : `${trackObj.title || ''} ${trackObj.artist || ''}`.trim()); }
+                try { mp3 = await window.rgMp3(window.rgTerm(trackObj)); }
                 catch (e) { console.warn('MP3 gagal diambil:', e.message); showToast('MP3 gagal: ' + e.message); }
                 if (seq !== window.rgSeq) return;
             }
@@ -1824,6 +1824,9 @@
                 await audioEl.play();
                 isYtPlaying = true;
                 pendingAutoPlayUnlock = false;
+                // Siapkan lagu berikutnya di belakang layar supaya pergantian cepat
+                const queue = loadMusicTracks(), next = queue.length > 1 && queue[(currentTrackIndex + 1) % queue.length];
+                if (next && !next.streamUrl && window.rgMp3) window.rgMp3(window.rgTerm(next)).catch(() => {});
                 if (artistEl) artistEl.textContent = `${trackObj.artist || 'YT Music'} • ${isPreview ? 'PREVIEW 30 DETIK' : 'AUDIO BACKGROUND'}`;
                 updateMusicPlayerUI(true);
                 if (typeof window.updateRagaMediaSession === 'function') {
@@ -1832,6 +1835,7 @@
                 if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
                 renderPublicMusicPlaylist();
             } catch (e) {
+                if (e.name !== 'NotAllowedError' && window.rgDropMp3) window.rgDropMp3(window.rgTerm(trackObj));
                 if (isAutoStart) {
                     try {
                         pendingAutoPlayUnlock = true;
@@ -7016,7 +7020,18 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
   };
 
   // Ambil tautan audio (bukan video) dari API YouTube Audio
-  window.rgMp3 = async q => {
+  window.rgTerm = t => t.searchTerm && !t.videoId ? t.searchTerm : `${t.title || ''} ${t.artist || ''}`.trim();
+  const mp3Cache = new Map();
+  window.rgMp3 = q => {
+    const hit = mp3Cache.get(q);
+    if (hit && Date.now() - hit.time < 10 * 60 * 1000) return hit.job;
+    const job = ambilMp3(q);
+    mp3Cache.set(q, { job, time: Date.now() });
+    job.then(url => { if (!url) mp3Cache.delete(q); }, () => mp3Cache.delete(q));
+    return job;
+  };
+  window.rgDropMp3 = q => mp3Cache.delete(q);
+  const ambilMp3 = async q => {
     const res = await Promise.race([
       call({ n: 'YouTube Audio', p: '/api/ytplay', f: [{ k: 'q' }] }, { q }),
       new Promise((_, no) => setTimeout(() => no(new Error('waktu habis')), 30000))
