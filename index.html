@@ -7141,18 +7141,29 @@ const FITUR = [{"c":"Generator","n":"Fake FF Duo","p":"/fakeffduo","kind":"img",
         box.append(paste);
       }
       if (f.t === 'img') {
-        const file = el('input', 'nf-card w-full text-xs'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
+        const file = el('input', 'hidden'); file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp';
         file.onchange = async () => {
           const picked = file.files[0]; if (!picked) return;
           if (picked.size > 4 * 1024 * 1024) return alert('Maksimal 4 MB');
+          mark('busy', picked.name, 'Sedang mengupload...');
           i.value = ''; i.placeholder = 'Mengupload...';
           try {
             const r = await fetch('/api/upload', { method: 'POST', headers: { 'Content-Type': picked.type }, body: picked });
             const j = await r.json(); if (!j.url) throw new Error(j.error);
-            i.value = j.url;
-          } catch (e) { i.placeholder = 'Upload gagal, tempel link saja'; }
+            i.value = j.url; mark('done', picked.name, 'Berhasil, ketuk untuk ganti');
+          } catch (e) { i.placeholder = 'Upload gagal, tempel link saja'; mark('fail', picked.name, 'Upload gagal, ketuk untuk coba lagi'); }
+          file.value = '';
         };
-        box.append(file);
+        const pick = el('button', 'nf-upload'); pick.type = 'button';
+        const pic = el('span', 'nf-upload-ic'), txt = el('span', 'nf-upload-text'), ttl = el('b'), sub = el('small');
+        txt.append(ttl, sub); pick.append(pic, txt);
+        const mark = (state, title, info) => {
+          pick.dataset.state = state; ttl.textContent = title; sub.textContent = info;
+          pic.innerHTML = fsvg(state === 'done' ? '<path d="M20 6 9 17l-5-5"/>' : state === 'busy' ? '<path d="M21 12a9 9 0 1 1-6-8.5"/>' : '<path d="M12 16V4m-5 5 5-5 5 5"/><path d="M4 16v4h16v-4"/>');
+        };
+        mark('idle', 'Upload gambar', 'JPG, PNG, WEBP (maks. 4 MB)');
+        pick.onclick = () => file.click();
+        box.append(pick, file);
       }
       form.append(box);
     });
@@ -7321,6 +7332,25 @@ body.raga-dark #sec-tools .nf-form{background:#282B33}
 body.raga-dark #sec-tools .nf-form label>span:first-child{color:#F4F3EF!important}
 body.raga-dark #sec-tools .nf-page .nf-chat{background:#17191E}
 #sec-tools.nf-detail .nf-grid,#sec-tools.nf-detail > div:first-child{display:none!important}
+</style>
+<style id="nf-controls">
+.nf-upload{display:flex;width:100%;align-items:center;gap:12px;margin-top:8px;padding:12px;text-align:left;border:2.5px dashed #141414;border-radius:14px;background:var(--soft,#FEF08A);color:#141414;box-shadow:4px 4px 0 #141414}
+.nf-upload:active{transform:translate(3px,3px);box-shadow:1px 1px 0 #141414}
+.nf-upload-ic{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:2.5px solid #141414;border-radius:12px;background:#fff;color:var(--ac,#141414)}
+.nf-upload-text{display:flex;flex-direction:column;min-width:0}
+.nf-upload-text b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nf-upload-text small{font-size:11px;font-weight:600}
+.nf-upload[data-state=done]{border-style:solid;background:#BBF7D0}
+.nf-upload[data-state=fail]{background:#FECACA}
+.nf-upload[data-state=busy] .nf-upload-ic svg{animation:nf-spin .8s linear infinite}
+@keyframes nf-spin{to{transform:rotate(360deg)}}
+select{-webkit-appearance:none;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23141414' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 8px center!important;padding-right:28px!important}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:22px;height:22px;flex-shrink:0;display:grid;place-content:center;border:2.5px solid #141414;border-radius:7px;background:#fff;box-shadow:2px 2px 0 #141414;cursor:pointer}
+input[type=checkbox]:checked{background:#b6f24a}
+input[type=checkbox]:checked::after{content:"";width:5px;height:10px;border:solid #141414;border-width:0 3px 3px 0;transform:translateY(-1px) rotate(45deg)}
+input[type=range]{-webkit-appearance:none;appearance:none;height:10px!important;border:2px solid #141414;border-radius:999px;background:#fff!important}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border:2.5px solid #141414;border-radius:7px;background:#FFD600}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border:2.5px solid #141414;border-radius:7px;background:#FFD600}
 </style>
 </body>
 </html>
